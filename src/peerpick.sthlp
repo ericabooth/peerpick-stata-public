@@ -17,6 +17,7 @@
 {viewerjumpto "The simulator" "peerpick##simulator"}{...}
 {viewerjumpto "Limitations" "peerpick##limits"}{...}
 {viewerjumpto "Stored results" "peerpick##results"}{...}
+{viewerjumpto "Related commands" "peerpick##related"}{...}
 {viewerjumpto "References" "peerpick##refs"}{...}
 {viewerjumpto "Author" "peerpick##author"}{...}
 
@@ -594,6 +595,29 @@ strata, npeers, gap, lb, ub, jaccard), {cmd:r(n_spec)}, {cmd:r(gap_min)},
 {pstd}{cmd:peerpick stability} stores {cmd:r(loo)} (gap, npeers, jaccard; one
 row per dropped comparison unit), {cmd:r(dropfactor)} (the same, one row per
 dropped factor), {cmd:r(gap_base)}.{p_end}
+
+
+{marker related}{...}
+{title:Related commands}
+
+{pstd}
+{bf:One treated unit and a policy to evaluate.}  When the unit was treated
+and the comparison group is a donor pool for a before/after design, use
+{cmd:peermatch} (same author): it picks policy twins by Mahalanobis distance
+within strata and a caliper, matches on the outcome's pre-policy path, prints
+balance and a stability check, and writes the shortlist as a ledger file.
+Hand its twins to {cmd:synth}, {cmd:scpi}, or {cmd:sdid} for weights and
+intervals, or to {cmd:didregress}, {cmd:csdid}, or {cmd:did_multiplegt} for
+difference-in-differences.  {cmd:peerpick} is for the benchmarking question,
+where nothing was treated and the point is where a unit stands among its
+peers and how much that depends on the choice of peers.{p_end}
+
+{pstd}
+{bf:Many treated units, with estimation.}  Official {cmd:teffects nnmatch}
+and {cmd:teffects psmatch}, {cmd:psmatch2}, and {cmd:kmatch} match and
+estimate in one step, with {cmd:tebalance} or {cmd:pstest} for balance.  The
+{cmd:cem} and {cmd:ebalance} packages are the full versions of the
+coarsened-cell and entropy methods offered here for one focal unit.{p_end}
 
 
 {marker refs}{...}

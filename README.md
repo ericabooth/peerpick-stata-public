@@ -92,6 +92,11 @@ Three real datasets ship with the package so the examples and the tests run as w
 
 `tests/build_testdata.do` rebuilds them from the raw downloads.
 
+## Related commands
+
+- **One treated unit and a policy to evaluate:** [`peermatch`](https://github.com/ericabooth/peermatch-stata-public) (same author) picks policy twins within strata and a caliper, matches on the outcome's pre-policy path, prints balance and a stability check, and writes the shortlist as a ledger file. Hand its twins to `synth`, `scpi`, or `sdid` for weights and intervals, or to `didregress`, `csdid`, or `did_multiplegt` for difference-in-differences. `peerpick` is for the benchmarking question, where nothing was treated.
+- **Many treated units, with estimation:** official `teffects nnmatch` and `teffects psmatch`, `psmatch2`, and `kmatch`, with `tebalance` or `pstest` for balance. `cem` and `ebalance` are the full versions of the coarsened-cell and entropy methods offered here for one focal unit.
+
 ## Tests
 
 ```stata
