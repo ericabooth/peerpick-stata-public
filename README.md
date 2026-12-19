@@ -85,14 +85,17 @@ $\mathbf{S}$ of the factors among the candidates and the focal unit:
 $$d_j = \sqrt{(\mathbf{x}_j - \mathbf{x}_f)^{\top} \mathbf{S}^{-1} (\mathbf{x}_j - \mathbf{x}_f)}$$
 
 With `distance(euclidean)`, or when there are no more candidates than
-factors, each factor $m$ is divided by its standard deviation $s_m$ and
-`weights()` gives the factor weights $v_m$ (all 1 by default):
+factors, each factor $m$ is divided by its standard deviation $\sigma_m$
+among the candidates and the focal unit, and `weights()` gives the factor
+weights $v_m$ (all 1 by default):
 
-$$d_j = \sqrt{\sum_m v_m \left(\frac{x_{jm} - x_{fm}}{s_m}\right)^2}$$
+$$d_j = \sqrt{\sum_m v_m \left(\frac{x_{jm} - x_{fm}}{\sigma_m}\right)^2}$$
 
 The balance table's standardized difference for factor $m$ is
 $(\bar{x}^{\text{peer}}_m - x_{fm}) / s_m$, where $\bar{x}^{\text{peer}}_m$
-is the weighted peer mean and $s_m$ the pool's standard deviation.
+is the weighted peer mean and $s_m$ is the standard deviation over every
+unit in the estimation sample (`strata()` limits who can be a peer but does
+not change this scale).
 
 With comparison weights $w_j$ that sum to one over the group (equal weights
 for the k-nearest methods), the gap in the outcome $y$ and its interval are

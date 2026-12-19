@@ -389,7 +389,8 @@ methods.{p_end}
 The output shows the method, the pool, the balance table, and the gap. The
 {bf:balance table} gives, for each factor, the focal unit's value, the weighted
 peer mean, the pool mean, and the {bf:standardized difference}: (peer mean
-{c -} focal) / pool SD. A standardized difference near zero on every factor shows
+{c -} focal) / SD, where the SD is taken over every unit in the estimation
+sample ({opt strata()} limits who can be a peer but does not change this scale). A standardized difference near zero on every factor shows
 that the group resembles the focal unit on the things you chose to match; a
 large one shows that the pool has no close match on that factor, and the sign
 shows which way the group differs. {cmd:r(max_stddiff)} is the largest in absolute value.{p_end}
