@@ -33,15 +33,17 @@
 {pstd}
 Ten Texas counties most like Webb County on poverty, population, and share
 Hispanic, drawn from counties of the same metro status, with the uninsured rate
+(percent of adults 18 to 64 without health insurance, PLACES 2023 release)
 compared:{p_end}
 
 {phang2}{cmd:. use tx_counties, clear}{p_end}
 {phang2}{cmd:. peerpick pov lpop hisp, id(fips5) focal(48479) strata(metro) k(10) outcome(unins)}{p_end}
 
 {pstd}
-The same call, then the three checks: does the gap survive other reasonable
-specifications, is it unusual next to every other county's gap, and does it
-depend on any one comparison county or any one factor?{p_end}
+The same call, then the three checks on the gap (Webb's uninsured rate minus
+the comparison group's mean): does it keep its size and sign under other
+reasonable specifications, is it unusual next to every other county's gap, and
+does it depend on any one comparison county or any one factor?{p_end}
 
 {phang2}{cmd:. peerpick spec, k(5 10 15) distance(all) dropone}{p_end}
 {phang2}{cmd:. peerpick placebo}{p_end}
@@ -86,7 +88,7 @@ The example datasets and the test battery are ancillary files:{p_end}
 {cmd:peerpick stability} [{cmd:,} {opt nodisp:lay}]
 
 {pstd}
-{it:varlist} holds the {bf:factors}: the numeric variables on which comparison
+{it:varlist} names the {bf:factors}: the numeric variables on which comparison
 units should resemble the focal unit. Some methods need none (a typology, a
 hand-picked list, a trajectory, a synthetic control fitted on the outcome
 alone). The dataset has one row per unit, or one row per unit and period when
@@ -139,7 +141,8 @@ Saying how a county, a city, a school, a hospital, a firm, a region, or a
 country is doing usually means comparing it with a group. {cmd:peerpick} builds
 that group from a dataset of candidate units of any kind, reports how well the
 group resembles the focal unit on the factors you chose, reports the gap on an
-outcome, and then lets you test whether the gap depends on the choices you made
+outcome (the focal unit's value minus the group's weighted mean), and then lets
+you test whether the gap depends on the choices you made
 along the way.{p_end}
 
 {pstd}
@@ -153,13 +156,13 @@ can switch the method and keep the rest of your do-file.{p_end}
 {title:Three choices}
 
 {pstd}
-Three decisions separate "compare this unit" from a number in a report, and
-{cmd:peerpick} keeps them apart so each can be stated and defended.{p_end}
+Three decisions separate "compare this unit" from a comparison a reader can
+check, and {cmd:peerpick} keeps them apart so each can be stated and defended.{p_end}
 
 {phang}{bf:The pool}: which units are candidates at all. Use {ifin} to restrict
 the dataset and {opt strata()} to require an exact match on a few variables
-(metro status, a sector, a size class, an ownership type). A stratum is a
-strong statement: no unit outside it can be a peer, however similar.{p_end}
+(metro status, a sector, a size class, an ownership type). Setting a stratum
+is a strong restriction: no unit outside it can be a peer, however similar.{p_end}
 
 {phang}{bf:The factors}: the variables on which "similar" is measured. These
 are the {it:varlist}. They should describe conditions the unit cannot easily
@@ -200,9 +203,9 @@ kept. This is the convention of dashboards and league tables (all rural
 counties, all large urban districts, all teaching hospitals).{p_end}
 
 {pstd}
-{bf:pscore}. A logit of {opt group()} on the factors gives each unit an index
-of how much it looks like the focal unit's group; the {it:k} units in group 0
-nearest the focal unit on that index are the comparison group. Use it when the
+{bf:pscore}. A logit of {opt group()} on the factors gives each unit a
+propensity score, its fitted probability of being in group 1; the {it:k} units
+in group 0 nearest the focal unit on that score are the comparison group. Use it when the
 focal unit belongs to a category (border counties, charter districts) and the
 question is "what do units that look like they could be in this category, but
 are not, do?". The category can be anything recorded as 0/1: border counties,
@@ -211,10 +214,11 @@ charter schools, firms that export, cities with a transit system.{p_end}
 {pstd}
 {bf:predicted}. Regress {opt outcome()} on the factors over the pool; the
 comparison units are the {it:k} whose fitted values are nearest the focal
-unit's fitted value. Units with the same expected outcome, whatever mix of
-factors produces it. The residuals (the focal unit's and the peers' mean) are
-returned, which is the "residual band" reading: is the focal unit above or
-below what its conditions predict, and by more than units in the same band.{p_end}
+unit's fitted value. These are units with the same expected outcome, whatever
+mix of factors produces it. The residuals (the focal unit's and the peers' mean)
+are returned, which is the "residual band" reading: is the focal unit above or
+below the value the regression predicts from its factors, and by more than units
+in the same band?{p_end}
 
 {pstd}
 {bf:cluster}. k-means on the standardized factors with {opt nclusters()}
@@ -226,8 +230,8 @@ is fixed by default and reported.{p_end}
 {bf:entropy}. Entropy balancing (Hainmueller 2012): nonnegative weights over
 every candidate, as close to uniform as possible, such that the weighted mean of
 each factor equals the focal unit's value. Every candidate gets a weight; the
-effective number of comparison units, {cmd:r(ess)}, says how concentrated they
-are. If the focal unit lies outside the convex hull of the pool on the factors
+effective number of comparison units, {cmd:r(ess)}, shows how concentrated the
+weights are. If the focal unit lies outside the convex hull of the pool on the factors
 (an extreme on some factor, or an unusual combination) exact balance is
 impossible: {cmd:r(converged)} is 0 and {cmd:r(maximb)} reports the remaining
 imbalance in standard deviations.{p_end}
@@ -250,7 +254,7 @@ window period but do not enter the distance.{p_end}
 2010): nonnegative donor weights summing to one, fitted by least squares to the
 focal unit's outcome path over {opt pre()}. The weights are solved by the
 Lawson-Hanson active-set algorithm with the sum-to-one constraint, so most
-donors get exactly zero. {cmd:r(path)} holds the focal and synthetic paths and
+donors get exactly zero. {cmd:r(path)} contains the focal and synthetic paths and
 the gap in every period, {cmd:r(rmspe_pre)} the fit over the window,
 {cmd:r(gap_post)} the mean gap after it. No covariates enter the fit; collapse
 them into the outcome path, or use them in a first-stage pool restriction with
@@ -286,8 +290,8 @@ factors. Default 10.
 {opt distance(name)} is {cmd:mahalanobis} (default) or {cmd:euclidean}. The
 Mahalanobis distance needs more candidates than factors; with fewer it falls
 back to the standardized Euclidean distance.  The fallback is reported:
-{cmd:r(distance)} then says {cmd:euclidean} and {cmd:r(note)} (shown in the
-output) says why.
+{cmd:r(distance)} then contains {cmd:euclidean} and {cmd:r(note)} (shown in the
+output) gives the reason.
 
 {phang}
 {opt weights(numlist)} gives one positive weight per factor for the Euclidean
@@ -385,10 +389,10 @@ methods.{p_end}
 The output shows the method, the pool, the balance table, and the gap. The
 {bf:balance table} gives, for each factor, the focal unit's value, the weighted
 peer mean, the pool mean, and the {bf:standardized difference}: (peer mean
-{c -} focal) / pool SD. A standardized difference near zero on every factor says
-the group resembles the focal unit on the things you chose to match; a large
-one says the pool has no close match on that factor, and the sign says which
-way the group is off. {cmd:r(max_stddiff)} is the largest in absolute value.{p_end}
+{c -} focal) / pool SD. A standardized difference near zero on every factor shows
+that the group resembles the focal unit on the things you chose to match; a
+large one shows that the pool has no close match on that factor, and the sign
+shows which way the group differs. {cmd:r(max_stddiff)} is the largest in absolute value.{p_end}
 
 {pstd}
 The {bf:gap} is the focal value minus the weighted peer mean. Its interval
@@ -418,8 +422,8 @@ specifications is not ready for a report; a stable one is. The table is in
 
 {pstd}
 {bf:peerpick placebo} makes every unit in the sample the focal unit in turn,
-with its own comparison group built the same way, and asks where the real focal
-unit's gap falls in that distribution. {cmd:r(share_ge)} is the share of
+with its own comparison group built the same way, and reports where the real
+focal unit's gap ranks in that distribution. {cmd:r(share_ge)} is the share of
 placebo gaps at least as large in absolute value; {cmd:r(pctile)} is the focal
 gap's percentile. A gap that one unit in three would show is ordinary; one
 that one unit in forty would show is worth a sentence. The gaps are in
@@ -429,9 +433,9 @@ that one unit in forty would show is worth a sentence. The gaps are in
 {bf:peerpick stability} runs two leave-one-out checks: it drops each
 comparison unit from the pool and re-picks, reporting the range of the gap and
 the mean overlap with the base group; and it drops each factor in turn,
-reporting the gap and overlap for each. A factor whose removal changes the
-group by half, as share Hispanic does for a border county, is the factor doing
-the work, and that is worth saying in the report. The tables are in
+reporting the gap and overlap for each. A factor whose removal changes half the
+group, as share Hispanic does for a border county, is the factor that most
+determines the group, and that is worth saying in the report. The tables are in
 {cmd:r(loo)} and {cmd:r(dropfactor)}.{p_end}
 
 
