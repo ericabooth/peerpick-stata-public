@@ -23,10 +23,10 @@ d the same choices by hand and watch the group and the gap change.
 d
 d Requires: Stata version 16
 d
-d Author: Eric Booth
+d Author: Eric A. Booth, Sr Researcher, Texas 2036
 d Support: email eric.a.booth@gmail.com
 d
-d Distribution-Date: 20261109
+d Distribution-Date: 20261220
 f src/peerpick.ado
 f src/peerpick.sthlp
 f data/tx_counties.dta

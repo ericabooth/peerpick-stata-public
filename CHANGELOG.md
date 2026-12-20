@@ -2,6 +2,17 @@
 
 All notable changes to peerpick. Dates are the day the work landed locally.
 
+## 0.1.3 — 2026-12-20
+
+Wording.
+
+- The balance table's third column is now labeled `sample` and its header
+  reads `/ sample SD`. The column and the SD have always been computed over
+  every unit in the estimation sample; the old label `pool` collided with
+  the `pool:` line, which counts the candidates left after `strata()`,
+  `if`/`in`, and `exclude()`. The `r(balance)` column is renamed from `pool`
+  to `sample` to match.
+
 ## 0.1.2 — 2026-11-09
 
 Fixes.

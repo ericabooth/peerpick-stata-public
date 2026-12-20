@@ -18,9 +18,9 @@ peerpick: knn comparison group for 48479 (fips5)
   factors: pov lpop hisp medage pct65 bach unemp
   pool: 85 candidate(s); selected: 10
 
-  balance on the factors (std diff = (peer mean - focal) / pool SD)
+  balance on the factors (std diff = (peer mean - focal) / sample SD)
   ----------------------------------------------------------------
-  factor                    focal      peers       pool  std diff
+  factor                    focal      peers     sample  std diff
   ----------------------------------------------------------------
   pov                          21       18.8       14.9     -0.34
   lpop                       12.5       12.4        9.9     -0.06

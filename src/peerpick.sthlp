@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 0.1.2  09nov2026  Eric Booth}{...}
+{* *! version 0.1.3  20dec2026  Eric A. Booth, Sr Researcher, Texas 2036}{...}
 {vieweralsosee "[R] regress" "help regress"}{...}
 {vieweralsosee "[R] logit" "help logit"}{...}
 {vieweralsosee "[MV] cluster kmeans" "help cluster kmeans"}{...}
@@ -388,7 +388,7 @@ methods.{p_end}
 {pstd}
 The output shows the method, the pool, the balance table, and the gap. The
 {bf:balance table} gives, for each factor, the focal unit's value, the weighted
-peer mean, the pool mean, and the {bf:standardized difference}: (peer mean
+peer mean, the {bf:sample} mean (over every unit in the estimation sample), and the {bf:standardized difference}: (peer mean
 {c -} focal) / SD, where the SD is taken over every unit in the estimation
 sample ({opt strata()} limits who can be a peer but does not change this scale). A standardized difference near zero on every factor shows
 that the group resembles the focal unit on the things you chose to match; a
@@ -586,7 +586,7 @@ overwritten and restored).{p_end}
 {synopt :{cmd:r(cmdline)}}the call{p_end}
 
 {p2col 5 20 24 2: Matrices}{p_end}
-{synopt :{cmd:r(balance)}}factors by (focal, peers, pool, stddiff){p_end}
+{synopt :{cmd:r(balance)}}factors by (focal, peers, sample, stddiff){p_end}
 {synopt :{cmd:r(path)}}periods by (time, focal, synthetic, gap) ({cmd:synth}){p_end}
 {p2colreset}{...}
 

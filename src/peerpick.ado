@@ -1,4 +1,4 @@
-*! version 0.1.2  09nov2026  Eric Booth
+*! version 0.1.3  20dec2026  Eric A. Booth, Sr Researcher, Texas 2036
 *! peerpick: choose a comparison group for one unit and check how much the
 *! choice matters.  Nearest neighbours (Mahalanobis or standardized Euclidean),
 *! coarsened cells, typology cells, propensity scores, predicted values,
@@ -421,7 +421,7 @@ program define _pp_core, rclass
             local brows `brows' `v'
         }
         matrix rownames `B' = `brows'
-        matrix colnames `B' = focal peers pool stddiff
+        matrix colnames `B' = focal peers sample stddiff
     }
 
     * ---- pool size ------------------------------------------------------
@@ -802,9 +802,9 @@ program define _pp_show
     * balance table
     if `haveB' {
         di
-        di as txt "  balance on the factors (std diff = (peer mean - focal) / pool SD)"
+        di as txt "  balance on the factors (std diff = (peer mean - focal) / sample SD)"
         di as txt "  {hline 64}"
-        di as txt "  " %-20s "factor" %11s "focal" %11s "peers" %11s "pool" %10s "std diff"
+        di as txt "  " %-20s "factor" %11s "focal" %11s "peers" %11s "sample" %10s "std diff"
         di as txt "  {hline 64}"
         local rn : rownames `B'
         local i 0
