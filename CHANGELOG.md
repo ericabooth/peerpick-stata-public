@@ -8,6 +8,11 @@ New: pruning rules, a status for every unit, checks, and a ledger file;
 factors and the outcome path matched together. `peermatch` 0.3.0 now runs
 through this release.
 
+- `ledger()` checks its path before any work: a missing folder stops with
+  error 603 and says so, and an existing file without `replace` stops with
+  602.
+- `peerpick stability` without `outcome()` shows overlap only, with no empty
+  gap column.
 - `prune()` drops units before picking, only when asked: `size(var #)`,
   `flag(var)`, and `outliers[(#)]` (Hadi test through `hadimvo`, cross-section
   only). Missing values are always dropped, now counted by variable, and a

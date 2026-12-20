@@ -129,6 +129,28 @@ program define _pp_core, rclass
         di as err "caliper() must be positive"
         exit 198
     }
+    if `"`ledger'"' != "" {
+        gettoken lf lo : ledger, parse(",")
+        local lf = strtrim(`"`lf'"')
+        local lo : subinstr local lo "," ""
+        local le = lower(substr(`"`lf'"', -4, .))
+        if "`le'" != ".csv" & "`le'" != ".dta" local lf `"`lf'.dta"'
+        mata: st_local("ldir", pathgetparent(st_local("lf")))
+        if `"`ldir'"' != "" {
+            mata: st_local("lok", strofreal(direxists(st_local("ldir"))))
+            if !`lok' {
+                di as err `"ledger(): folder {bf:`ldir'} does not exist; create it first (mkdir "`ldir'") or give another path"'
+                exit 603
+            }
+        }
+        if !strpos(lower(`"`lo'"'), "replace") {
+            capture confirm new file `"`lf'"'
+            if _rc {
+                di as err `"ledger(): file {bf:`lf'} already exists; add , replace inside ledger()"'
+                exit 602
+            }
+        }
+    }
 
     * requirements by method
     if "`method'" == "knn" & "`factors'" == "" & "`path'" == "" {
@@ -1891,25 +1913,30 @@ program define _pp_stability, rclass
 
     if "`display'" == "" {
         di
-        di as txt "peerpick stability: base gap = " as res %7.3g `basegap' as txt " with " as res `: word count `basepeers'' as txt " comparison unit(s)"
+        local hasgap = (`basegap' < .)
+        if `hasgap' di as txt "peerpick stability: base gap = " as res %7.3g `basegap' as txt " with " as res `: word count `basepeers'' as txt " comparison unit(s)"
+        else di as txt "peerpick stability: base set of " as res `: word count `basepeers'' as txt " comparison unit(s); no outcome(), so overlap only"
         if `n' > 0 {
             mata: st_local("a", strofreal(min(st_matrix("`L'")[.,1]))); mata: st_local("b", strofreal(max(st_matrix("`L'")[.,1])))
             mata: st_local("j", strofreal(mean(st_matrix("`L'")[.,3])))
-            di as txt "  A. leave one comparison unit out and re-pick (`n' runs): gap from " as res %7.3g `a' as txt " to " as res %7.3g `b' ///
+            if `hasgap' di as txt "  A. leave one comparison unit out and re-pick (`n' runs): gap from " as res %7.3g `a' as txt " to " as res %7.3g `b' ///
                as txt "; mean overlap with the base set = " as res %4.2f `j'
+            else di as txt "  A. leave one comparison unit out and re-pick (`n' runs): mean overlap with the base set = " as res %4.2f `j'
         }
         if `nfa' > 0 di as txt "     (`nfa' run(s) skipped: no comparison group)"
         if `nf' > 0 {
             di as txt "  B. drop one ingredient and re-pick:"
             di as txt "  {hline 60}"
-            di as txt "  " %-20s "dropped" %8s "peers" %10s "gap" %10s "shared" %10s "overlap"
+            if `hasgap' di as txt "  " %-20s "dropped" %8s "peers" %10s "gap" %10s "shared" %10s "overlap"
+            else di as txt "  " %-20s "dropped" %8s "peers" %10s "shared" %10s "overlap"
             di as txt "  {hline 60}"
             forvalues i = 1/`nf' {
                 local v : word `i' of `flabels'
                 local lab "`v'"
                 if "`v'" == "covariates_only" local lab "path (factors only)"
                 if "`v'" == "path_only" local lab "factors (path only)"
-                di as txt "  " %-20s abbrev("`lab'",20) as res %8.0f `F'[`i',2] %10.3g `F'[`i',1] %10.0f `F'[`i',4] %10.2f `F'[`i',3]
+                if `hasgap' di as txt "  " %-20s abbrev("`lab'",20) as res %8.0f `F'[`i',2] %10.3g `F'[`i',1] %10.0f `F'[`i',4] %10.2f `F'[`i',3]
+                else di as txt "  " %-20s abbrev("`lab'",20) as res %8.0f `F'[`i',2] %10.0f `F'[`i',4] %10.2f `F'[`i',3]
             }
             di as txt "  {hline 60}"
             di as txt "  overlap = Jaccard index of the new comparison set with the base set (1 = identical)"

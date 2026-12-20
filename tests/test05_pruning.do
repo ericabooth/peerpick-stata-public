@@ -222,6 +222,12 @@ restore
 * the file exists, so a second run without replace stops
 capture noisily peerpick mpg price weight, id(make) focal("Volvo 260") k(3) ledger("`L'/led.dta") replace
 assert _rc == 602
+* a missing folder stops before any work, and leaves no variables behind
+capture drop pp_*
+capture noisily peerpick mpg price weight, id(make) focal("Volvo 260") k(3) ledger("`L'/nofolder_xyz/led.csv")
+assert _rc == 603
+capture confirm variable pp_peer
+assert _rc != 0
 * the subcommands replay without writing the ledger again
 peerpick mpg price weight, id(make) focal("Volvo 260") k(3) ledger("`L'/led2.dta") replace
 erase "`L'/led2.dta"

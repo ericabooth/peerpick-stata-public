@@ -410,7 +410,9 @@ rank, distance, weight, the outlier flag and its Hadi distance, the factors,
 path, and strata, and the settings of the call (focal unit, method, factors,
 rules, distance, covariance, k, caliper, date, version). The extension picks
 the format: {cmd:.csv}, or {cmd:.dta} otherwise. This is the file to hand to a
-dashboard, a chart, or a reviewer.
+dashboard, a chart, or a reviewer. peerpick checks the path before any work:
+a folder that does not exist stops the call with error 603, and an existing
+file without {cmd:replace} stops it with error 602.
 
 {phang}
 {opt nochecks} skips the default outlier test (it still runs under
