@@ -20,6 +20,11 @@ through this release.
   is BACON (Billor, Hadi, and Velleman 2000), matching `mvBACON` in R's
   robustX on 11 test data sets: a full call on 50,000 units takes 0.3
   seconds, against 523 with `hadimvo`. `r(outlier_test)` says which ran.
+  robustX, not Weber's Stata `bacon` 1.0.1, is the reference: `bacon` compares
+  the unsquared distance with an unsquare-rooted chi-squared quantile (on
+  `auto` it flags 0 cars where `mvBACON` and `hadimvo` flag 14), uses
+  $1-\alpha$ instead of $1-\alpha/N$, and never drops a unit from the clean
+  subset. The README gives the formulas and the tests.
 - Test files now carry the package prefix (`peerpick_test01_methods.do` ...
   `peerpick_runall.do`), because SSC stores every package's files in shared
   folders by first letter.

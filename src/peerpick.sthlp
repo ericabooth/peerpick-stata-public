@@ -558,8 +558,12 @@ grows with the square of the number of units, so above 5,000 it is BACON
 (Billor, Hadi, and Velleman 2000), which reaches its clean subset in a few
 large steps and takes well under a second at 50,000 units. The BACON results
 follow {cmd:mvBACON} in the R package robustX, starting from the
-coordinatewise medians, the same start {helpb hadimvo} uses. On data sets where
-both can run, the two tests flag the same units or nearly so.
+coordinatewise medians, the same start {helpb hadimvo} uses. They do not
+match the community-contributed {cmd:bacon} (Weber 2010), which compares
+the unsquared distance with a chi-squared quantile rather than its square
+root and never removes a unit from the clean subset; the README on GitHub
+gives the formulas and the tests. On data sets small
+enough for both, Hadi and BACON flag the same units or nearly so.
 {cmd:r(outlier_test)} says which one ran. Neither draws from the
 random-number stream ({helpb hadimvo} itself does).{p_end}
 
@@ -962,6 +966,10 @@ J. P. Vandenbroucke. 2007. The Strengthening the Reporting of Observational
 Studies in Epidemiology (STROBE) statement: Guidelines for reporting
 observational studies. {it:Lancet} 370: 1453-1457.
 {browse "https://doi.org/10.1016/S0140-6736(07)61602-X":doi:10.1016/S0140-6736(07)61602-X}{p_end}
+
+{phang}Weber, S. 2010. bacon: An effective way to detect outliers in
+multivariate data using Stata (and Mata). {it:Stata Journal} 10: 331-338.
+{browse "https://doi.org/10.1177/1536867X1001000302":doi:10.1177/1536867X1001000302}{p_end}
 
 
 {marker author}{...}

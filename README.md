@@ -74,7 +74,7 @@ peerpick pov lpop hisp medage pct65 bach unemp, id(fips5) focal(48479) ///
 | `caliper(#)` | off | candidates beyond the distance get their own status, and the note gives the nearest candidate's distance |
 | checks | on | `range`, `support`, `shortfall`, `sparse` (`mincell()`), `collinear`, `fallback`, `weights`, `noconverge`, `focal_outlier`: reported, never applied |
 
-The focal unit is never pruned; when it meets a rule, a check line says so. `pp_status` holds codes 1 to 11 with a value label; `r(status)` (11 x 1) and `r(prune)` (5 x 1) hold the counts with row names; `r(prune_text)` is the `units:` line; `r(checks)` and `r(checks_text)` hold the checks. The ledger has one row per unit: id, name, status code and text, reason, rank, distance, weight, outlier flag and Hadi distance, the factors, and the settings of the call.
+The focal unit is never pruned; when it meets a rule, a check line says so. `pp_status` holds codes 1 to 11 with a value label; `r(status)` (11 x 1) and `r(prune)` (5 x 1) hold the counts with row names; `r(prune_text)` is the `units:` line; `r(checks)` and `r(checks_text)` hold the checks. The ledger has one row per unit: id, name, status code and text, reason, rank, distance, weight, outlier flag and outlier-test distance, the factors, and the settings of the call.
 
 ## Why
 
@@ -165,6 +165,88 @@ The checks use three more quantities:
   `pre()` window, and `method(entropy)` chooses weights as close to uniform
   as possible (minimum $\sum_j w_j \ln(N w_j)$) such that
   $\sum_j w_j \mathbf{x}_j = \mathbf{x}_f$.
+
+## Outlier tests
+
+`prune(outliers[(p)])` and the default `outliers` check use a multivariate
+outlier test on the $k$ factors (and path columns) of the $N$ units in scope,
+at level $p$ (default .05). Both tests run in Mata and leave the
+random-number state alone. Which one ran is in `r(outlier_test)`, the
+`check:` and `units:` lines, and the ledger.
+
+| Units in scope | Test | Matches |
+|---|---|---|
+| 5,000 or fewer | Hadi (1992, 1994) | Stata's `hadimvo` 1.3.1: same flags and distances |
+| more than 5,000 | BACON (Billor, Hadi, and Velleman 2000) | `mvBACON` in the R package robustX 1.2.8, `init.sel = "dUniMedian"`: same flags |
+
+Both tests build a *clean subset* of units, estimate the mean
+$\bar{\mathbf{x}}_S$ and covariance $\mathbf{S}_S$ (divisor $r-1$) from its $r$
+members, and measure every unit's squared Mahalanobis distance from it,
+
+$$D^2_i = (\mathbf{x}_i - \bar{\mathbf{x}}_S)^{\top} \mathbf{S}_S^{-1} (\mathbf{x}_i - \bar{\mathbf{x}}_S).$$
+
+Both start from the units nearest the coordinatewise medians, which keeps a
+cluster of outliers from pulling the starting point. Constant and collinear
+factors are dropped first; with $N \le 3k+1$ units, or when the factors have
+no usable variation, the test does not run and the check `outlier_skipped`
+says why. In both, $h = (N+k+1)/2$.
+
+**Hadi.** Order the units by distance from the medians, re-center on the
+mean of the first $\lfloor h \rfloor$, and take the $r = k+1$ nearest as the
+subset (adding units while it is singular). Grow it one unit at a time: at
+each size, recompute $D^2_i$ for every unit and keep the $r+1$ smallest, until
+$r = \lfloor h \rfloor$. Then, with
+
+$$c_{N,k} = \left(1 + \frac{2}{N-1-3k} + \frac{k+1}{N-k}\right)^2, \qquad \chi^2_{\text{crit}} = \chi^2_{k}\left(1 - \frac{p}{N}\right),$$
+
+where $\chi^2_k(q)$ is the $q$ quantile of the chi-squared distribution with
+$k$ degrees of freedom, keep adding the next-nearest unit while its
+$D^2/c_{N,k}$ is below $\chi^2_{\text{crit}}$. A unit is an outlier when
+$D^2_i / c_{N,k} \ge \chi^2_{\text{crit}}$, and the reported distance is
+$\sqrt{D^2_i / c_{N,k}}$. Re-sorting every unit at every size makes the time
+grow with the square of $N$ (about 5 seconds at 5,000 units).
+
+**BACON.** Start from the $m = \min(4k, N/2)$ units nearest the medians
+(more if that subset is singular). Then repeat: estimate the subset's mean
+and covariance, compute $d_i = \sqrt{D^2_i}$ for every unit, and make the new
+subset the units with
+
+$$d_i < c_{Nkr} \sqrt{\chi^2_{k}\left(1 - \frac{p}{N}\right)}, \qquad c_{Nkr} = 1 + \frac{k+1}{N-k} + \frac{2}{N-1-3k} + \max\left(0, \frac{h-r}{h+r}\right),$$
+
+until the subset stops changing (at most 100 rounds; usually under 15). Units
+outside the final subset are outliers, and the reported distance is $d_i$.
+A full `peerpick` call takes 0.3 seconds at 50,000 units and 1.6 seconds at
+200,000.
+
+**How the two were tested.** The Mata Hadi test was compared with `hadimvo`
+on 14 data sets (auto, the Texas counties, Grunfeld, simulated data from 60
+to 3,000 units with shifted and skewed values, a collinear set, and a set too
+small to test): every flag matched and every distance agreed to within
+$3 \times 10^{-7}$, and both refused the one set too small to test. The Mata BACON was
+compared with `mvBACON` on 11 data sets up to 50,000 units: every flag
+matched, and distances agreed to within $3 \times 10^{-6}$ (the precision of
+the exported file). On 13 data sets small enough for both, BACON and Hadi
+flagged the same units in 12; on Grunfeld, Hadi flagged 64 firm-years and
+BACON 60, all among Hadi's 64. `peerpick_test05_pruning.do` checks a
+5,200-unit set against the count `mvBACON` gives (28) and checks that the
+random-number state is unchanged after a call.
+
+**Why `mvBACON` and not Weber's `bacon`.** The Stata `bacon` command (Weber
+2010, *Stata Journal* 10: 331-338), version 1.0.1, departs from the BACON
+algorithm in ways that change which units it flags, so it could not serve as
+the reference:
+
+- It compares the *unsquared* distance $d_i$ with $c \cdot \chi^2_{k}(1-\alpha)$,
+  the chi-square quantile itself rather than its square root, which makes
+  the cutoff far too lenient: on `auto` (mpg, price, weight) it flags 0 cars,
+  where `mvBACON`, peerpick, and `hadimvo` each flag the same 14.
+- Its quantile uses $1-\alpha$ (default $\alpha = .15$) rather than $1 - \alpha/N$.
+- A unit, once in the clean subset, never leaves it; in the algorithm the
+  subset is redrawn from all units at every round.
+- Its correction factor uses $1/(N-h-k)$ where `mvBACON` uses $2/(N-1-3k)$.
+
+`mvBACON` (Maechler and coauthors, robustX on CRAN) follows the published
+steps, so peerpick matches it.
 
 ## The simulator
 
