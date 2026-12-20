@@ -390,25 +390,19 @@ program define _pp_core, rclass
     local outvars `factors' `path'
     local outran 0
     local nout 0
-    * the test grows with the square of the number of units: run it by
-    * default only up to 5,000 units; prune(outliers) always runs it
-    local hskip 0
-    if !`panel' & "`outvars'" != "" & "`checks'" == "" & !`r_outl' {
+    * Hadi's (1992, 1994) test grows with the square of the number of
+    * units, so above 5,000 units in scope peerpick uses BACON (Billor,
+    * Hadi, and Velleman 2000), which grows the clean subset in a few large
+    * steps. Both run in Mata and leave the random-number state alone.
+    local otest ""
+    if !`panel' & "`outvars'" != "" & ("`checks'" == "" | `r_outl') {
         qui count if `touse'
-        if r(N) > 5000 {
-            local hskip 1
-            local checklist `checklist' outlier_skipped
-            local checktext `"`checktext' || the outlier test was skipped: `=string(r(N), "%12.0fc")' units is above the 5,000 at which it runs by default (it takes minutes on large files); prune(outliers) runs it"'
-        }
-    }
-    if !`panel' & "`outvars'" != "" & ("`checks'" == "" | `r_outl') & !`hskip' {
-        * Hadi (1992, 1994) test, the algorithm of Stata's hadimvo, in Mata:
-        * the same flags and distances, far faster on large files, and no
-        * draw from the random-number stream
+        local otest = cond(r(N) > 5000, "BACON", "Hadi")
         qui gen byte `oflag'_h = .
         qui gen double `odist'_h = .
         local _hrc 0
-        mata: _pp_hadi("`outvars'", "`touse'", `r_outp', "`oflag'_h", "`odist'_h")
+        if "`otest'" == "Hadi" mata: _pp_hadi("`outvars'", "`touse'", `r_outp', "`oflag'_h", "`odist'_h")
+        else mata: _pp_bacon("`outvars'", "`touse'", `r_outp', "`oflag'_h", "`odist'_h")
         if `_hrc' {
             drop `oflag'_h `odist'_h
             local hwhy = cond(`_hrc' == 2001, "too few units for the number of factors", "the factors are collinear")
@@ -423,18 +417,18 @@ program define _pp_core, rclass
             qui count if `isfocal' & `oflag' == 1
             if r(N) > 0 {
                 local checklist `checklist' focal_outlier
-                local checktext `"`checktext' || the focal unit is itself a multivariate outlier on the factors (Hadi test, p = `r_outp'); few units resemble it"'
+                local checktext `"`checktext' || the focal unit is itself a multivariate outlier on the factors (`otest' test, p = `r_outp'); few units resemble it"'
             }
             qui count if `oflag' == 1 & !`isfocal' & `touse'
             local nout = r(N)
             if `r_outl' {
-                qui replace `why' = "outlier: Hadi distance " + strofreal(`odist', "%6.3f") + " (p = `r_outp')" if `oflag' == 1 & !`isfocal' & `touse' & `stat' == 0
+                qui replace `why' = "outlier: `otest' distance " + strofreal(`odist', "%6.3f") + " (p = `r_outp')" if `oflag' == 1 & !`isfocal' & `touse' & `stat' == 0
                 qui replace `stat' = 7 if `oflag' == 1 & !`isfocal' & `touse' & `stat' == 0
                 qui replace `touse' = 0 if `stat' == 7
             }
             else if `nout' > 0 {
                 local checklist `checklist' outliers
-                local checktext `"`checktext' || `nout' candidate(s) are multivariate outliers on the factors (Hadi test, p = `r_outp'); kept: add prune(outliers) to drop them"'
+                local checktext `"`checktext' || `nout' candidate(s) are multivariate outliers on the factors (`otest' test, p = `r_outp'); kept: add prune(outliers) to drop them"'
             }
         }
     }
@@ -669,7 +663,7 @@ program define _pp_core, rclass
         local ptext "`ptext'; `n6' pruned for size (`stx')"
     }
     if "`r_flags'" != "" local ptext "`ptext'; `n8' pruned by flag (`r_flags')"
-    if `r_outl' local ptext "`ptext'; `n7' pruned as outliers (Hadi, p = `r_outp')"
+    if `r_outl' local ptext "`ptext'; `n7' pruned as outliers (`otest', p = `r_outp')"
     if `n4' > 0 local ptext "`ptext'; `n4' outside the focal unit's stratum"
     if `n11' > 0 local ptext "`ptext'; `n11' `cellwhy'"
     if `caliper' > 0 local ptext "`ptext'; `n9' beyond the caliper"
@@ -879,7 +873,7 @@ program define _pp_core, rclass
     * ---- ledger file -----------------------------------------------------------
     if `"`ledger'"' != "" {
         _pp_ledger, ledger(`ledger') id(`id') name(`name') gen(`generate') one(`one') ///
-            why(`why') oflag(`oflag') odist(`odist') outran(`outran') ///
+            why(`why') oflag(`oflag') odist(`odist') outran(`outran') otest(`otest') ///
             vars(`factors' `path' `strata') focal(`"`focalid'"') method(`method') ///
             factors(`factors') path(`path') strata(`strata') rules(`"`r_text'"') ///
             distance(`distance') covariance(`covariance') k(`k') caliper(`caliper')
@@ -903,6 +897,7 @@ program define _pp_core, rclass
     return local  prune_rules `"`r_text'"'
     return local  prune_text `"`ptext'"'
     return local  prune_note `"`pnote'"'
+    return local  outlier_test "`otest'"
     return local  checks    "`checklist'"
     return local  checks_text `"`checktext'"'
     if `"`ledger'"' != "" return local ledger `"`s(ledgerfile)'"'
@@ -1043,7 +1038,7 @@ program define _pp_ledger, sclass
     syntax, ledger(string asis) id(varname) gen(name) one(varname) why(varname) ///
         oflag(varname) odist(varname) outran(integer) focal(string) method(string) ///
         distance(string) covariance(string) k(integer) caliper(real) ///
-        [name(string) vars(string) factors(string) path(string) strata(string) rules(string)]
+        [name(string) vars(string) factors(string) path(string) strata(string) rules(string) otest(string)]
     gettoken fname lopts : ledger, parse(",")
     local fname = strtrim(`"`fname'"')
     local lopts : subinstr local lopts "," ""
@@ -1060,8 +1055,8 @@ program define _pp_ledger, sclass
     if `outran' {
         qui gen byte pp_outlier = `oflag'
         qui gen double pp_outlier_dist = `odist'
-        label var pp_outlier "1 = multivariate outlier on the factors (Hadi test)"
-        label var pp_outlier_dist "Hadi distance"
+        label var pp_outlier "1 = multivariate outlier on the factors (`otest' test)"
+        label var pp_outlier_dist "`otest' distance"
     }
     local keepv `id' `name' `gen'_status pp_reason `gen'_dist `gen'_rank `gen'_w
     if `outran' local keepv `keepv' pp_outlier pp_outlier_dist
@@ -2274,6 +2269,78 @@ void _pp_hadi(string scalar vars, string scalar tv, real scalar p,
     }
     st_store(., fname, tv, D :>= chi2)
     st_store(., dname, tv, sqrt(D))
+}
+
+// BACON (Billor, Hadi, and Velleman 2000), step for step as in mvBACON of
+// the R package robustX 1.2.8 with init.sel = "dUniMedian": order the units
+// by Mahalanobis distance from the coordinatewise medians, start from the
+// first m = min(4k, N/2) (more if that subset is singular), then repeat:
+// mean and covariance of the subset, distances for every unit, and a new
+// subset of the units inside c_npr * sqrt(chi2(k, 1 - p/N)), until the
+// subset stops changing. Units outside the final subset are flagged.
+void _pp_bacon(string scalar vars, string scalar tv, real scalar p,
+               string scalar fname, string scalar dname)
+{
+    real matrix X, Xc, S
+    real colvector D, ord, keep, sub, pre, rows
+    real rowvector C
+    real scalar N, k, j, m, h, r, lim, pp, steps
+
+    st_local("_hrc", "0")
+    X = st_data(., tokens(vars), tv)
+    N = rows(X)
+    pp = (p >= 1 ? p/100 : p)
+    Xc = X :- mean(X)
+    keep = selectindex(diagonal(invsym(Xc' * Xc)) :!= 0)
+    if (rows(keep) == 0) {
+        st_local("_hrc", "399")
+        return
+    }
+    X = X[., keep]
+    k = cols(X)
+    if (3*k + 1 >= N) {
+        st_local("_hrc", "2001")
+        return
+    }
+    C = J(1, k, .)
+    for (j = 1; j <= k; j++) C[j] = _pp_hmed(X[., j])
+    Xc = X :- C
+    S = invsym(variance(Xc))
+    D = rowsum((Xc * S) :* Xc)
+    ord = order((D, (1::N)), (1, 2))
+    m = trunc(min((4*k, N*0.5)))
+    if (m < 1) m = 1
+    while (m < N & _pp_brank(X[ord[|1 \ m|], .]) < k) m++
+    if (_pp_brank(X[ord[|1 \ m|], .]) < k) {
+        st_local("_hrc", "399")
+        return
+    }
+    sub = J(N, 1, 0)
+    sub[ord[|1 \ m|]] = J(m, 1, 1)
+    pre = J(N, 1, 0)
+    h = (N + k + 1)/2
+    steps = 1
+    while (1) {
+        r = sum(sub)
+        rows = selectindex(sub)
+        Xc = X :- mean(X[rows, .])
+        S = invsym(variance(X[rows, .]))
+        D = sqrt(rowsum((Xc * S) :* Xc))
+        if (all(pre :== sub)) break
+        pre = sub
+        lim = (1 + (k + 1)/(N - k) + 2/(N - 1 - 3*k) + max((0, (h - r)/(h + r)))) *
+              sqrt(invchi2tail(k, pp/N))
+        sub = (D :< lim)
+        steps++
+        if (steps > 100) break
+    }
+    st_store(., fname, tv, !sub)
+    st_store(., dname, tv, D)
+}
+
+real scalar _pp_brank(real matrix A)
+{
+    return(sum(diagonal(invsym(variance(A))) :!= 0))
 }
 
 real colvector _pp_nnls(real matrix A, real colvector b, real scalar tol, real scalar maxit)

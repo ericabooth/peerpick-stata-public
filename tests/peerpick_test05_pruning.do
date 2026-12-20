@@ -269,23 +269,34 @@ graph drop _all
 scatter mpg weight, note(`"`pn'"')
 graph drop _all
 
-* ---- above 5,000 units the default outlier test is skipped and says so -------
+* ---- above 5,000 units the outlier test is BACON ----------------------------
+* (Billor, Hadi, and Velleman 2000). The expected counts come from mvBACON in
+* the R package robustX 1.2.8 (init.sel = "dUniMedian", alpha = .05) run on
+* these same 5,200 rows: 28 outliers, none of them the focal unit, including
+* rows 2-4 and 25 of rows 5-40.
 clear
 set seed 11
 set obs 5200
 gen long id = _n
 gen x1 = rnormal()
 gen x2 = rnormal() + .5*x1
-peerpick x1 x2, id(id) focal(1) k(5) nodisplay
-assert strpos("`r(checks)'", "outlier_skipped") > 0
-assert strpos(`"`r(checks_text)'"', "5,200 units") > 0
-assert r(n_outliers) == 0
-* prune(outliers) runs it at any size
 replace x1 = x1 + 12 in 2/4
-peerpick x1 x2, id(id) focal(1) k(5) prune(outliers) replace nodisplay
+replace x2 = x2 - 5 in 5/40
+peerpick x1 x2, id(id) focal(1) k(5) nodisplay
+assert "`r(outlier_test)'" == "BACON"
 assert strpos("`r(checks)'", "outlier_skipped") == 0
-assert r(pruned_outlier) >= 3
+assert strpos(`"`r(checks_text)'"', "BACON test") > 0
+assert r(n_outliers) == 28
+peerpick x1 x2, id(id) focal(1) k(5) prune(outliers) replace nodisplay
+assert r(pruned_outlier) == 28
+assert strpos("`r(prune_text)'", "(BACON, p = .05)") > 0
 assert pp_status == 7 in 2/4
+qui count if pp_status == 7 in 5/40
+assert r(N) == 25
+* at or below 5,000 units it is the exact Hadi test
+sysuse auto, clear
+peerpick mpg price weight, id(make) focal("Volvo 260") k(3) nodisplay
+assert "`r(outlier_test)'" == "Hadi"
 
 di as res "test05_pruning: all checks passed"
 log close

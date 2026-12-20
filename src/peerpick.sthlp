@@ -381,7 +381,7 @@ separated by spaces. Values not in the pool are reported and ignored.
 {opt prune(rules)} drops units from the sample before anything is picked. The
 rules, which may be combined, are:{p_end}
 {phang2}{cmd:outliers} or {cmd:outliers(}{it:#}{cmd:)}: drop units that
-Hadi's (1992, 1994) test flags as multivariate outliers on the factors
+the multivariate outlier test (below) flags on the factors
 at significance level {it:#} (default .05). Cross-sectional data only.{p_end}
 {phang2}{cmd:size(}{it:varname #}{cmd:)}: drop units whose value of
 {it:varname} (its mean over periods, in a panel) is below {it:#}. Give
@@ -406,7 +406,7 @@ uses it to drop one peer at a time.
 {phang}
 {opt ledger(filename[, replace])} writes a file with one row per unit in
 scope: the id, the name, the status code and its label, the reason in words,
-rank, distance, weight, the outlier flag and its Hadi distance, the factors,
+rank, distance, weight, the outlier flag and its distance from the test's clean subset, the factors,
 path, and strata, and the settings of the call (focal unit, method, factors,
 rules, distance, covariance, k, caliper, date, version). The extension picks
 the format: {cmd:.csv}, or {cmd:.dta} otherwise. This is the file to hand to a
@@ -551,20 +551,25 @@ the choice to you and states it. Trimming units without overlap is a standard,
 defensible step (Crump et al. 2009), as is restricting a donor pool to units
 similar to the focal unit and removing units with shocks of their own
 (Abadie 2021); {cmd:size()} and {cmd:flag()} are those two steps.
-{cmd:outliers} uses Hadi's (1992, 1994) multivariate outlier test, computed in
-Mata with the algorithm of {helpb hadimvo} (same flags and distances, faster,
-and it leaves the random-number state alone).{p_end}
+{cmd:outliers} uses a multivariate outlier test on the factors, computed in
+Mata. With 5,000 or fewer units in scope it is Hadi's (1992, 1994) test with
+the algorithm of {helpb hadimvo}: the same flags and distances. Hadi's test
+grows with the square of the number of units, so above 5,000 it is BACON
+(Billor, Hadi, and Velleman 2000), which reaches its clean subset in a few
+large steps and takes well under a second at 50,000 units. The BACON results
+follow {cmd:mvBACON} in the R package robustX, starting from the
+coordinatewise medians, the same start {helpb hadimvo} uses. On data sets where
+both can run, the two tests flag the same units or nearly so.
+{cmd:r(outlier_test)} says which one ran. Neither draws from the
+random-number stream ({helpb hadimvo} itself does).{p_end}
 
 {pstd}
 {bf:Checks} (reported, never applied). Each check that fires adds a keyword to
 {cmd:r(checks)} and a sentence to {cmd:r(checks_text)} (sentences are
 separated by " || "), and prints a {bf:check:} line:{p_end}
-{phang2}{cmd:outliers}: candidates that the Hadi test flags at .05 are
+{phang2}{cmd:outliers}: candidates that the outlier test flags at .05 are
 counted ({cmd:r(n_outliers)}) and marked in the ledger but kept;
-{cmd:focal_outlier} when the focal unit itself is flagged. The test's time
-grows with the square of the number of units, so by default it runs only when
-5,000 or fewer units are in scope (about 5 seconds at 5,000);
-{cmd:prune(outliers)} runs it at any size.{p_end}
+{cmd:focal_outlier} when the focal unit itself is flagged.{p_end}
 {phang2}{cmd:range}: the focal unit is outside every candidate's range on a
 factor, so any comparison on it extrapolates (King and Zeng 2006).{p_end}
 {phang2}{cmd:support}: the {it:k}-th peer is farther from the focal unit than
@@ -582,9 +587,9 @@ the effective number of peers is below half their count or one weight exceeds
 .25.{p_end}
 {phang2}{cmd:noconverge}: entropy balancing did not converge (Hainmueller 2012),
 which usually means the focal unit is outside the pool's convex hull.{p_end}
-{phang2}{cmd:outlier_skipped}: the outlier test did not run, because more than
-5,000 units are in scope (default check only), there are too few units for the
-factors, or the factors are collinear.{p_end}
+{phang2}{cmd:outlier_skipped}: the outlier test did not run, because there are
+too few units for the factors (3{it:k}+1 or fewer for {it:k} factors) or the
+factors are collinear.{p_end}
 {phang2}{cmd:focal_size}, {cmd:focal_flag}: the focal unit meets a
 {cmd:size()} or {cmd:flag()} rule; it is kept.{p_end}
 
@@ -781,7 +786,7 @@ subspace the factors span; the {cmd:collinear} check names the factors that
 add nothing. Prefer fewer, less redundant factors.{p_end}
 
 {pstd}
-The outlier test uses the classical Hadi procedure of {helpb hadimvo}, which is less
+The outlier tests use classical means and covariances on a clean subset, which is less
 robust than a minimum covariance determinant estimator when outliers cluster.
 Treat its flags as a prompt to look, and prefer {cmd:flag()} with a variable
 you built for a reason you can state.{p_end}
@@ -837,6 +842,7 @@ fine. The generated variables are overwritten and restored.{p_end}
 {synopt :{cmd:r(prune_rules)}}the {opt prune()} rules, as parsed{p_end}
 {synopt :{cmd:r(prune_text)}}the {bf:units:} line: counts by status and reason{p_end}
 {synopt :{cmd:r(prune_note)}}a one-line summary of the same counts, for a graph note{p_end}
+{synopt :{cmd:r(outlier_test)}}{cmd:Hadi} or {cmd:BACON}: the outlier test that ran (empty if none){p_end}
 {synopt :{cmd:r(checks)}}keywords of the checks that fired{p_end}
 {synopt :{cmd:r(checks_text)}}one sentence per check, separated by " || "{p_end}
 {synopt :{cmd:r(ledger)}}the ledger file written{p_end}
@@ -901,6 +907,11 @@ tobacco control program. {it:Journal of the American Statistical Association}
 {phang}Abadie, A. 2021. Using synthetic controls: Feasibility, data requirements,
 and methodological aspects. {it:Journal of Economic Literature} 59: 391-425.
 {browse "https://doi.org/10.1257/jel.20191450":doi:10.1257/jel.20191450}{p_end}
+
+{phang}Billor, N., A. S. Hadi, and P. F. Velleman. 2000. BACON: Blocked adaptive
+computationally efficient outlier nominators.
+{it:Computational Statistics and Data Analysis} 34: 279-298.
+{browse "https://doi.org/10.1016/S0167-9473(99)00101-2":doi:10.1016/S0167-9473(99)00101-2}{p_end}
 
 {phang}Crump, R. K., V. J. Hotz, G. W. Imbens, and O. A. Mitnik. 2009. Dealing
 with limited overlap in estimation of average treatment effects.

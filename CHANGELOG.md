@@ -13,12 +13,13 @@ through this release.
   602.
 - `peerpick stability` without `outcome()` shows overlap only, with no empty
   gap column.
-- The Hadi outlier test now runs in Mata with `hadimvo`'s algorithm: the same
-  flags and distances (tested on 14 data sets), about seven times faster at
-  3,000 units, and it no longer moves the random-number state (`hadimvo`
-  draws `uniform()`, so every call used to change what `set seed` gives
-  later). The default check runs only up to 5,000 units in scope; above that a
-  `check:` line says it was skipped, and `prune(outliers)` runs it at any size.
+- The outlier test runs in Mata and no longer moves the random-number state
+  (`hadimvo` draws `uniform()`, so every call used to change what `set seed`
+  gives later). Up to 5,000 units in scope it is Hadi's test with `hadimvo`'s
+  algorithm (the same flags and distances on 14 test data sets). Above 5,000 it
+  is BACON (Billor, Hadi, and Velleman 2000), matching `mvBACON` in R's
+  robustX on 11 test data sets: a full call on 50,000 units takes 0.3
+  seconds, against 523 with `hadimvo`. `r(outlier_test)` says which ran.
 - Test files now carry the package prefix (`peerpick_test01_methods.do` ...
   `peerpick_runall.do`), because SSC stores every package's files in shared
   folders by first letter.
