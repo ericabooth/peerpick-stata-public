@@ -2,6 +2,58 @@
 
 All notable changes to peerpick. Dates are the day the work landed locally.
 
+## 0.2.0 — 2026-12-20
+
+New: pruning rules, a status for every unit, checks, and a ledger file;
+factors and the outcome path matched together. `peermatch` 0.3.0 now runs
+through this release.
+
+- `prune()` drops units before picking, only when asked: `size(var #)`,
+  `flag(var)`, and `outliers[(#)]` (Hadi test through `hadimvo`, cross-section
+  only). Missing values are always dropped, now counted by variable, and a
+  focal unit with a missing value stops with error 416.
+- New variable `pp_status` (codes 1 to 11, value label `pp_status`) for every
+  unit in scope: focal, peer, candidate not picked, outside the stratum,
+  pruned for missing, size, outlier, flag, or distance, excluded, outside the
+  cell or cluster or list. `pp_dist` is now kept for every eligible
+  candidate; `pp_rank` stays on the peers.
+- The output adds `pruning rules:`, `units:` (counts by status and reason; a
+  rule you asked for is listed even when it drops no one), `support:`, and one
+  `check:` line per condition: `range`, `support`, `shortfall`, `sparse`
+  (`mincell()`), `outliers`, `focal_outlier`, `collinear`, `fallback`,
+  `weights`, `noconverge`, `outlier_skipped`, `focal_size`, `focal_flag`.
+  `nochecks` turns the default outlier test and the check lines off.
+- `ledger(file[, replace])` writes one row per unit (`.dta` or `.csv`) with
+  the status code and text, the reason, rank, distance, weight, outlier flag,
+  factors, and the settings of the call.
+- `covariance(sample|pool)`. The default is now `sample`: the Mahalanobis
+  covariance and the Euclidean SDs come from every unit left after `if`/`in`,
+  missing values, and pruning, not only from the focal unit's stratum.
+  **This changes results when `strata()` is used**; `covariance(pool)`
+  reproduces 0.1.x. Without `strata()` nothing changes.
+- `path(varlist)` and `pathweight(#)` add the pre-period outcome path to the
+  `knn` distance; `method(trajectory)` now uses factors in the distance the
+  same way (they were only reported before).
+- `exclude()` and `dropfactor()` are documented.
+- `caliper()` must be positive; the note gives the nearest candidate's
+  distance when the caliper leaves fewer than k.
+- Constant and collinear factors are named in a check line.
+- `peerpick spec`, `placebo`, and `stability` count reruns that fail
+  (`r(n_failed)`) instead of skipping them silently, keep the call's pruning
+  rules, and do not rewrite the ledger. `stability` adds `covariates_only` and
+  `path_only` rows when there is a path, and a `shared` column in
+  `r(dropfactor)`.
+- New stored results: `r(k_asked)`, `r(N_scope)`, `r(N_pruned)`,
+  `r(pruned_missing)`, `r(pruned_size)`, `r(pruned_flag)`,
+  `r(pruned_outlier)`, `r(pruned_distance)`, `r(N_excluded)`,
+  `r(N_stratum)`, `r(N_cell)`, `r(N_notpicked)`, `r(n_outliers)`,
+  `r(kth_dist)`, `r(median_dist)`, `r(pathweight)`, `r(covariance)`,
+  `r(path)`, `r(prune_rules)`, `r(prune_text)`, `r(checks)`,
+  `r(checks_text)`, `r(ledger)`, and the matrices `r(status)` and `r(prune)`.
+- Fix: the replay subcommands failed with r(111) when the call held a quoted
+  argument containing parentheses, such as `saving("a (1).png")`.
+- New tests `test04_v020.do` and `test05_pruning.do`.
+
 ## 0.1.3 — 2026-12-20
 
 Wording.

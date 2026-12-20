@@ -11,4 +11,6 @@ else di as txt "raw downloads not present; testing against the shipped data file
 do test01_methods.do
 do test02_panel_subcommands.do
 do test03_regressions.do
+do test04_v020.do
+do test05_pruning.do
 di as res "peerpick: every test passed"

@@ -4,6 +4,8 @@
 
 `peerpick` builds a comparison group (peers) for one focal unit, whatever the unit is: a county, a city, a school, a hospital, a firm, a region, a country. It works from any dataset with one row per candidate (or one row per candidate and period). Ten methods share one syntax, so the method can change while the rest of the do-file stays put: nearest neighbours by Mahalanobis or standardized Euclidean distance, coarsened cells, typology cells, propensity scores, predicted values, k-means clusters, entropy balancing, a hand-picked list, trajectory distance on a panel, and synthetic-control weights. Every call leaves a flag, a weight, a distance, a rank, a balance table of standardized differences, and the gap on an outcome (the focal unit's value minus the group's weighted mean) with an interval.
 
+Every unit in the data also gets a status: peer, candidate not picked, outside the stratum, or pruned, with the reason (missing values, size, outliers, a flag you set, beyond the caliper). Pruning is reported by default and applied only when you ask (`prune()`). The counts are returned in `r()` for a table or a flow chart, and `ledger()` writes one row per unit with its status and reason for a dashboard or a reviewer.
+
 Three subcommands replay the call with one thing varied at a time: `peerpick spec` (a specification curve over k, distance, factors, and strata), `peerpick placebo` (every unit as the focal in turn), and `peerpick stability` (leave one comparison unit out, drop one factor).
 
 ```stata
@@ -17,6 +19,10 @@ peerpick: knn comparison group for 48479 (fips5)
   within strata: metro
   factors: pov lpop hisp medage pct65 bach unemp
   pool: 85 candidate(s); selected: 10
+  units: 254 units in scope; 1 pruned for missing values (unins 1); 167 outside the focal unit's stratum; 75 candidate(s) not picked; 10 peer(s)
+  support: peer 10 is at distance  2.389; the median candidate is at  3.725
+  check: 6 candidate(s) are multivariate outliers on the factors (Hadi test, p = .05); kept: add prune(outliers) to drop them
+  check: the focal unit lies outside every candidate's range on: hisp (any comparison on these extrapolates)
 
   balance on the factors (std diff = (peer mean - focal) / sample SD)
   ----------------------------------------------------------------
@@ -41,6 +47,34 @@ peerpick spec, k(5 10 15) distance(all) dropone nostrata graph
 peerpick placebo, graph
 peerpick stability
 ```
+
+## Pruning, status, and the ledger
+
+Units are dropped only when you ask, and the output says what happened to each:
+
+```stata
+peerpick pov lpop hisp medage pct65 bach unemp, id(fips5) focal(48479) ///
+    name(county_name) strata(metro) k(10) outcome(unins) ///
+    prune(size(pop 10000) outliers) ledger(webb_ledger.csv, replace) replace
+```
+
+```
+  pruning rules: size(pop 10000) outliers
+  units: 254 units in scope; 1 pruned for missing values (unins 1); 92 pruned for size (pop < 10000); 4 pruned as outliers (Hadi, p = .05); 84 outside the focal unit's stratum; 62 candidate(s) not picked; 10 peer(s)
+  check: the focal unit lies outside every candidate's range on: hisp medage (any comparison on these extrapolates)
+  ledger written to webb_ledger.csv
+```
+
+| Rule | Default | What it does |
+|---|---|---|
+| missing values | always | drops units missing a factor, the outcome, a stratum, or part of the path; counts by variable; error 416 if the focal unit is missing one |
+| `prune(size(var #))` | off | drops units with `var` below `#` (the unit mean, in a panel) |
+| `prune(flag(var))` | off | drops units where `var` is nonzero: own policy change, known data problem |
+| `prune(outliers[(p)])` | flagged, kept | Hadi multivariate outlier test (`hadimvo`) on the factors; drops the flagged units when asked |
+| `caliper(#)` | off | candidates beyond the distance get their own status, and the note gives the nearest candidate's distance |
+| checks | on | `range`, `support`, `shortfall`, `sparse` (`mincell()`), `collinear`, `fallback`, `weights`, `noconverge`, `focal_outlier`: reported, never applied |
+
+The focal unit is never pruned; when it meets a rule, a check line says so. `pp_status` holds codes 1 to 11 with a value label; `r(status)` (11 x 1) and `r(prune)` (5 x 1) hold the counts with row names; `r(prune_text)` is the `units:` line; `r(checks)` and `r(checks_text)` hold the checks. The ledger has one row per unit: id, name, status code and text, reason, rank, distance, weight, outlier flag and Hadi distance, the factors, and the settings of the call.
 
 ## Why
 
@@ -80,16 +114,26 @@ group does not depend on the sort order. When a string id contains spaces,
 
 For a focal unit $f$ and a candidate $j$ with factor vectors $\mathbf{x}$,
 the default distance is Mahalanobis, using the covariance matrix
-$\mathbf{S}$ of the factors among the candidates and the focal unit:
+$\mathbf{S}$ of the factors over every unit left after `if`/`in`, missing
+values, and pruning (`covariance(sample)`, the default), so the scale does
+not shrink when `strata()` leaves a small pool. `covariance(pool)` computes
+$\mathbf{S}$ over the candidates and the focal unit only, as 0.1.x did:
 
 $$d_j = \sqrt{(\mathbf{x}_j - \mathbf{x}_f)^{\top} \mathbf{S}^{-1} (\mathbf{x}_j - \mathbf{x}_f)}$$
 
 With `distance(euclidean)`, or when there are no more candidates than
 factors, each factor $m$ is divided by its standard deviation $\sigma_m$
-among the candidates and the focal unit, and `weights()` gives the factor
+over the same units, and `weights()` gives the factor
 weights $v_m$ (all 1 by default):
 
 $$d_j = \sqrt{\sum_m v_m \left(\frac{x_{jm} - x_{fm}}{\sigma_m}\right)^2}$$
+
+With `path()` (wide pre-period outcome columns) or `method(trajectory)`
+with factors, the factor distance $d^{x}_j$ and the path distance $d^{y}_j$
+(Euclidean on the path columns, each divided by its SD) are combined with
+the weight $\lambda$ from `pathweight()`:
+
+$$d_j = \sqrt{(d^{x}_j)^2 + \lambda \, (d^{y}_j)^2}$$
 
 The balance table's standardized difference for factor $m$ is
 $(\bar{x}^{\text{peer}}_m - x_{fm}) / s_m$, where $\bar{x}^{\text{peer}}_m$
@@ -140,7 +184,7 @@ Three real datasets ship with the package so the examples and the tests run as w
 
 ## Related commands
 
-- **One treated unit and a policy to evaluate:** [`peermatch`](https://github.com/ericabooth/peermatch-stata-public) (same author) picks policy twins within strata and a caliper, matches on the outcome's pre-policy path, prints balance and a stability check, and writes the shortlist as a ledger file. Hand its twins to `synth`, `scpi`, or `sdid` for weights and intervals, or to `didregress`, `csdid`, or `did_multiplegt` for difference-in-differences. `peerpick` is for the benchmarking question, where nothing was treated.
+- **One treated unit and a policy to evaluate:** [`peermatch`](https://github.com/ericabooth/peermatch-stata-public) (same author) picks policy twins within strata and a caliper, matches on the outcome's pre-policy path, prints balance and a stability check, and writes the shortlist as a ledger file. Since `peermatch` 0.3.0 it runs through `peerpick`, with its own syntax and results kept; `peerpick` with `path()` or `method(trajectory)` does the same job. Hand its twins to `synth`, `scpi`, or `sdid` for weights and intervals, or to `didregress`, `csdid`, or `did_multiplegt` for difference-in-differences. `peerpick` is for the benchmarking question, where nothing was treated.
 - **Many treated units, with estimation:** official `teffects nnmatch` and `teffects psmatch`, `psmatch2`, and `kmatch`, with `tebalance` or `pstest` for balance. `cem` and `ebalance` are the full versions of the coarsened-cell and entropy methods offered here for one focal unit.
 
 ## Tests
@@ -150,7 +194,7 @@ cd tests
 do runall.do
 ```
 
-`test01_methods.do` runs every method on the county cross-section and checks the results against hand computations (distances, fitted values, cell membership, weight sums, convex-hull behaviour of the entropy weights, error codes). `test02_panel_subcommands.do` does the same for the two panel methods (the trajectory distance by hand, the synthetic-control fit against equal weights and the best single donor) and for the three subcommands. `test03_regressions.do` checks the fixes in 0.1.1 (stored results with `graph`, `cem` on strata alone, tie-breaking by id, and string ids with spaces) and 0.1.2 (option abbreviations in the replays, the reported Mahalanobis fallback, and the empty-pool error). Each file stops at the first failing `assert`.
+`test01_methods.do` runs every method on the county cross-section and checks the results against hand computations (distances, fitted values, cell membership, weight sums, convex-hull behaviour of the entropy weights, error codes). `test02_panel_subcommands.do` does the same for the two panel methods (the trajectory distance by hand, the synthetic-control fit against equal weights and the best single donor) and for the three subcommands. `test03_regressions.do` checks the fixes in 0.1.1 (stored results with `graph`, `cem` on strata alone, tie-breaking by id, and string ids with spaces) and 0.1.2 (option abbreviations in the replays, the reported Mahalanobis fallback, and the empty-pool error). `test04_v020.do` checks what 0.2.0 added against hand computations: the sample and pool covariance, `path()` and `pathweight()`, trajectory with factors (equal to `knn` with `path()` on the same data), the support numbers, constant and collinear factors, shortfall, and the stability rows for a path. `test05_pruning.do` checks every pruning rule and check against counts made by hand, the status codes, the counts in `r()`, and the ledger files (`.dta` and `.csv`). Each file stops at the first failing `assert`. The battery passes on Stata 16.1 and 19.5, with `varabbrev` on and off.
 
 ## Files
 

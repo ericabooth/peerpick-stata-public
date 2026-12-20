@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 0.1.3  20dec2026  Eric A. Booth, Sr Researcher, Texas 2036}{...}
+{* *! version 0.2.0  20dec2026  Eric A. Booth, Sr Researcher, Texas 2036}{...}
 {vieweralsosee "[R] regress" "help regress"}{...}
 {vieweralsosee "[R] logit" "help logit"}{...}
 {vieweralsosee "[MV] cluster kmeans" "help cluster kmeans"}{...}
@@ -12,6 +12,7 @@
 {viewerjumpto "Methods" "peerpick##methods"}{...}
 {viewerjumpto "Options" "peerpick##options"}{...}
 {viewerjumpto "What peerpick leaves behind" "peerpick##output"}{...}
+{viewerjumpto "Pruning rules and checks" "peerpick##pruning"}{...}
 {viewerjumpto "Checking the choice" "peerpick##checks"}{...}
 {viewerjumpto "Examples" "peerpick##examples"}{...}
 {viewerjumpto "The simulator" "peerpick##simulator"}{...}
@@ -51,7 +52,16 @@ does it depend on any one comparison county or any one factor?{p_end}
 
 {pstd}
 The comparison units are flagged in {cmd:pp_peer} with weights in {cmd:pp_w},
-and listed in {cmd:r(peers)}.{p_end}
+and listed in {cmd:r(peers)}. Every unit gets a status in {cmd:pp_status}
+(peer, candidate not picked, outside the stratum, or pruned and why), and the
+counts are in {cmd:r(status)} and {cmd:r(prune)}.{p_end}
+
+{pstd}
+Drop small counties and multivariate outliers before picking, and write one
+row per county, with its status and the reason, to a file a dashboard can
+read:{p_end}
+
+{phang2}{cmd:. peerpick pov lpop hisp, id(fips5) focal(48479) strata(metro) k(10) outcome(unins) prune(size(pop 10000) outliers) ledger(webb_peers.csv, replace) replace}{p_end}
 
 
 {marker install}{...}
@@ -108,11 +118,22 @@ alone). The dataset has one row per unit, or one row per unit and period when
 {synopt :{opt w:eights(numlist)}}one weight per factor for the Euclidean distance{p_end}
 {synopt :{opt str:ata(varlist)}}candidates must match the focal unit exactly on these{p_end}
 {synopt :{opt cal:iper(#)}}drop candidates farther than this (distance units){p_end}
+{synopt :{opt cov:ariance(name)}}{cmd:sample} (default) or {cmd:pool}: where the Mahalanobis covariance and the Euclidean SDs are computed{p_end}
+{synopt :{opt path(varlist)}}pre-period outcome columns (wide data) whose path enters the {cmd:knn} distance{p_end}
+{synopt :{opt pathw:eight(#)}}weight on the path part of the distance; default {cmd:pathweight(1)}{p_end}
 {synopt :{opt bin:s(#)}}quantile bins per factor for {cmd:cem}; default {cmd:bins(4)}{p_end}
 {synopt :{opt gr:oup(varname)}}0/1 variable for {cmd:pscore}; the focal unit is in group 1{p_end}
 {synopt :{opt ncl:usters(#)}}number of k-means clusters for {cmd:cluster}; default {cmd:nclusters(5)}{p_end}
 {synopt :{opt seed(#)}}seed for the k-means start; default {cmd:seed(20361)}{p_end}
 {synopt :{opt peers(list)}}the comparison units for {cmd:list}{p_end}
+
+{syntab :Pool, pruning, and checks}
+{synopt :{opt pru:ne(rules)}}drop units before picking: {cmd:outliers}[{cmd:(}{it:#}{cmd:)}], {cmd:size(}{it:varname #}{cmd:)}, {cmd:flag(}{it:varname}{cmd:)}; see {help peerpick##pruning:Pruning rules}{p_end}
+{synopt :{opt minc:ell(#)}}a stratum or pool with fewer candidates is reported as sparse; default {cmd:mincell(5)}{p_end}
+{synopt :{opt excl:ude(list)}}ids that may not be peers{p_end}
+{synopt :{opt dropf:actor(varlist)}}remove these from the factors (used by {cmd:peerpick stability}){p_end}
+{synopt :{opt led:ger(filename[, replace])}}write one row per unit with its status and reason ({cmd:.dta} or {cmd:.csv}){p_end}
+{synopt :{opt nochecks}}skip the default outlier test and the check lines{p_end}
 
 {syntab :Panel methods}
 {synopt :{opt ti:me(varname)}}period variable; marks the data as a panel{p_end}
@@ -124,7 +145,7 @@ alone). The dataset has one row per unit, or one row per unit and period when
 {synopt :{opt out:come(varname)}}the measure being compared; gives the gap, its interval, and the graph{p_end}
 {synopt :{opt na:me(varname)}}a string label for units, used to find the focal unit and in listings{p_end}
 {synopt :{opt lev:el(#)}}confidence level for the gap interval; default is {cmd:c(level)}{p_end}
-{synopt :{opt gen:erate(stub)}}stub for the four new variables; default {cmd:generate(pp)}{p_end}
+{synopt :{opt gen:erate(stub)}}stub for the five new variables; default {cmd:generate(pp)}{p_end}
 {synopt :{opt replace}}overwrite the generated variables{p_end}
 {synopt :{opt nodisp:lay}}compute quietly{p_end}
 {synopt :{opt graph}}dot plot of the focal unit and its comparison group on the outcome{p_end}
@@ -179,10 +200,16 @@ That is {opt method()}, below.{p_end}
 
 {pstd}
 {bf:knn} (the default). The {it:k} candidates closest to the focal unit.
-With {cmd:distance(mahalanobis)} the distance uses the pool's covariance, so
-correlated factors are not double counted and no factor dominates by having a
-larger scale. With {cmd:distance(euclidean)} each factor is standardized by the
-pool's standard deviation and {opt weights()} can emphasize some factors.
+With {cmd:distance(mahalanobis)} the distance uses the factors' covariance
+over the sample (see {opt covariance()}), so correlated factors are not double
+counted and no factor dominates by having a larger scale. With
+{cmd:distance(euclidean)} each factor is standardized by its standard deviation
+over the same units and {opt weights()} can emphasize some factors. With
+{opt path()} the distance also counts how closely each candidate's
+pre-period outcome path follows the focal unit's: the two parts are added in
+quadrature, {it:d} = sqrt({it:d_factors}^2 + {it:pathweight} {it:d_path}^2),
+where {it:d_path} is the Euclidean distance on the path columns, each
+standardized by its SD.
 {opt caliper()} drops candidates beyond a maximum distance, so fewer than {it:k}
 may be returned. In every method that keeps the {it:k} nearest, candidates tied
 at the same distance are taken in order of {it:id}, so the group does not
@@ -246,8 +273,10 @@ the same balance table, gap, and checks as the model-based groups.{p_end}
 {opt pre()} window: each period is standardized across units and the Euclidean
 distance between paths is taken. {opt growth} matches on change since the first
 window period, so units that started at different levels but moved together
-are peers. Factors, if given, are reported in the balance table at the last
-window period but do not enter the distance.{p_end}
+are peers. Factors, if given, are read at the last window period and enter
+the distance as in {bf:knn} with {opt path()}: {it:d} = sqrt({it:d_factors}^2 +
+{it:pathweight} {it:d_path}^2). On the same units this gives the same peers as
+{bf:knn} with {opt path()} on wide data.{p_end}
 
 {pstd}
 {bf:synth} (panel). A synthetic control (Abadie, Diamond, and Hainmueller
@@ -302,8 +331,26 @@ distance. Ignored by the Mahalanobis distance.
 values on these variables. String and numeric variables are allowed.
 
 {phang}
-{opt caliper(#)} is a maximum distance; candidates beyond it are dropped even if
-fewer than {it:k} remain. In Mahalanobis units a caliper of 2 or 3 is loose; in
+{opt covariance(sample|pool)} says which units set the scale of the distance.
+{cmd:sample} (the default) uses every unit left after {ifin}, missing values,
+and pruning, including units outside the focal unit's stratum, so the
+distance scale is the same for every focal unit and does not shrink when a
+stratum is small. {cmd:pool} uses only the candidates in the focal unit's
+stratum plus the focal unit, which is what {cmd:peerpick} 0.1.x did. Without
+{opt strata()} the two are the same.
+
+{phang}
+{opt path(varlist)} names wide pre-period outcome columns (for example
+{cmd:y2015-y2019}) whose path enters the {cmd:knn} distance next to the
+factors. {opt growth} measures the path as change since the first column.
+{opt pathweight(#)} (positive, default 1) weights the path part. {opt path()}
+with no factors matches on the path alone.
+
+{phang}
+{opt caliper(#)} is a positive maximum distance; candidates beyond it are
+given status 9 (pruned: distance) even if fewer than {it:k} remain, and the
+note names the nearest candidate's distance so you can see how far the
+caliper would have to move. In Mahalanobis units a caliper of 2 or 3 is loose; in
 standardized Euclidean units it scales with the number of factors.
 
 {phang}
@@ -321,6 +368,48 @@ groups (default 5) and the random start (default 20361).
 {opt peers(list)} gives the comparison units for {cmd:list}, as {it:id} values
 separated by spaces. Values not in the pool are reported and ignored.
 
+{dlgtab:Pool, pruning, and checks}
+
+{phang}
+{opt prune(rules)} drops units from the sample before anything is picked. The
+rules, which may be combined, are:{p_end}
+{phang2}{cmd:outliers} or {cmd:outliers(}{it:#}{cmd:)}: drop units that
+{helpb hadimvo} (Hadi 1992, 1994) flags as multivariate outliers on the factors
+at significance level {it:#} (default .05). Cross-sectional data only.{p_end}
+{phang2}{cmd:size(}{it:varname #}{cmd:)}: drop units whose value of
+{it:varname} (its mean over periods, in a panel) is below {it:#}. Give
+{cmd:size()} more than once for several minimums.{p_end}
+{phang2}{cmd:flag(}{it:varname}{cmd:)}: drop units where {it:varname} is
+nonzero and not missing, such as units hit by their own policy change or a
+known data problem.{p_end}
+{pmore}The focal unit is never dropped; when it meets a rule, a check line
+says so. See {help peerpick##pruning:Pruning rules and checks}.
+
+{phang}
+{opt mincell(#)} is the smallest pool that is not reported as sparse; default 5.
+
+{phang}
+{opt exclude(list)} gives ids that may not be peers (status 10). {cmd:peerpick stability}
+uses it to drop one peer at a time.
+
+{phang}
+{opt dropfactor(varlist)} removes these variables from the factors.
+{cmd:peerpick stability} uses it to drop one factor at a time.
+
+{phang}
+{opt ledger(filename[, replace])} writes a file with one row per unit in
+scope: the id, the name, the status code and its label, the reason in words,
+rank, distance, weight, the outlier flag and its Hadi distance, the factors,
+path, and strata, and the settings of the call (focal unit, method, factors,
+rules, distance, covariance, k, caliper, date, version). The extension picks
+the format: {cmd:.csv}, or {cmd:.dta} otherwise. This is the file to hand to a
+dashboard, a chart, or a reviewer.
+
+{phang}
+{opt nochecks} skips the default outlier test (it still runs under
+{cmd:prune(outliers)}) and suppresses the check lines. The counts are still
+computed.
+
 {dlgtab:Panel methods}
 
 {phang}
@@ -331,7 +420,8 @@ is rarely what you want; keep one row per unit for them.
 
 {phang}
 {opt pre(# #)} gives the first and last period of the matching window. The focal
-unit must have a complete outcome path over it; candidates with gaps are dropped.
+unit must have a complete outcome path over it; candidates with gaps get status
+5 and are counted under "path" in the missing-value line.
 
 {phang}
 {opt post(# #)} gives the periods to follow after the window for {cmd:synth}.
@@ -357,7 +447,7 @@ unit.
 {opt level(#)} sets the confidence level for the interval.
 
 {phang}
-{opt generate(stub)} names the four variables left behind; default {cmd:pp}.
+{opt generate(stub)} names the five variables left behind; default {cmd:pp}.
 {opt replace} overwrites them.
 
 {phang}
@@ -373,7 +463,7 @@ focal unit and its comparison units on the outcome; {opt saving()} saves it.
 {title:What peerpick leaves behind}
 
 {pstd}
-Four variables, with the {opt generate()} stub (default {cmd:pp}):{p_end}
+Five variables, with the {opt generate()} stub (default {cmd:pp}):{p_end}
 
 {phang2}{cmd:pp_peer} is 1 for a comparison unit, 2 for the focal unit, 0 for
 every other unit in the sample, and missing outside it.{p_end}
@@ -381,9 +471,12 @@ every other unit in the sample, and missing outside it.{p_end}
 units (over each period, in a panel). Equal for the nearest-neighbour methods;
 fitted for {cmd:entropy} and {cmd:synth}.{p_end}
 {phang2}{cmd:pp_dist} is the distance from the focal unit on the method's
-scale.{p_end}
-{phang2}{cmd:pp_rank} is the rank by distance, or by weight for the weighted
-methods.{p_end}
+scale, for every eligible candidate, not only the peers.{p_end}
+{phang2}{cmd:pp_rank} is the peers' rank by distance, or by weight for the
+weighted methods.{p_end}
+{phang2}{cmd:pp_status} says what happened to every unit in scope; the codes
+are listed under {help peerpick##pruning:Pruning rules and checks}, and the
+value label is {cmd:pp_status}.{p_end}
 
 {pstd}
 The output shows the method, the pool, the balance table, and the gap. The
@@ -403,13 +496,112 @@ minus one. It is a statement about the reference group's spread, not a test
 of a policy effect; use {cmd:peerpick placebo} for the latter question.{p_end}
 
 
+{marker pruning}{...}
+{title:Pruning rules and checks}
+
+{pstd}
+{cmd:peerpick} reports by default and drops only on request. Each unit in
+scope ends with one status, and the output prints a {bf:units:} line with the
+counts. For Webb County with {cmd:strata(metro)} and
+{cmd:prune(size(pop 10000) outliers)} it reads "254 units in scope; 1 pruned
+for missing values (unins 1); 92 pruned for size (pop < 10000); 1 pruned as
+outliers (Hadi, p = .05); 86 outside the focal unit's stratum; 63
+candidate(s) not picked; 10 peer(s)". A rule you asked for is listed even when
+it drops no one. The same counts are in {cmd:r()} so they can feed a
+table or a flow chart.{p_end}
+
+{p2colset 8 14 16 2}{...}
+{p2col :Code}Status{p_end}
+{p2line}
+{p2col : 1}focal unit{p_end}
+{p2col : 2}peer{p_end}
+{p2col : 3}candidate, not picked{p_end}
+{p2col : 4}outside the focal unit's stratum{p_end}
+{p2col : 5}pruned: missing value on a factor, the outcome, a stratum, or the path{p_end}
+{p2col : 6}pruned: below a {cmd:size()} minimum{p_end}
+{p2col : 7}pruned: multivariate outlier ({cmd:prune(outliers)}){p_end}
+{p2col : 8}pruned: {cmd:flag()} variable nonzero{p_end}
+{p2col : 9}pruned: beyond the {opt caliper()}{p_end}
+{p2col :10}excluded by {opt exclude()}{p_end}
+{p2col :11}outside the cell, cluster, group, or list the method allows{p_end}
+{p2line}
+{p2colreset}{...}
+
+{pstd}
+{bf:Always applied.} Units with a missing value on a variable the call uses
+are dropped, and the count is given by variable. If the focal unit has a
+missing value, {cmd:peerpick} stops with error 416 rather than picking peers
+for a unit it cannot describe. Rules from the literature on reporting
+attrition ask for exactly this: the number lost at each step and the reason
+(von Elm et al. 2007).{p_end}
+
+{pstd}
+{bf:Applied only on request} ({opt prune()}). Dropping units changes the
+question to "compared with the units that remain", so {cmd:peerpick} leaves
+the choice to you and states it. Trimming units without overlap is a standard,
+defensible step (Crump et al. 2009), as is restricting a donor pool to units
+similar to the focal unit and removing units with shocks of their own
+(Abadie 2021); {cmd:size()} and {cmd:flag()} are those two steps.
+{cmd:outliers} uses Hadi's (1992, 1994) multivariate outlier test through
+{helpb hadimvo}.{p_end}
+
+{pstd}
+{bf:Checks} (reported, never applied). Each check that fires adds a keyword to
+{cmd:r(checks)} and a sentence to {cmd:r(checks_text)} (sentences are
+separated by " || "), and prints a {bf:check:} line:{p_end}
+{phang2}{cmd:outliers}: candidates that {helpb hadimvo} flags at .05 are
+counted ({cmd:r(n_outliers)}) and marked in the ledger but kept;
+{cmd:focal_outlier} when the focal unit itself is flagged.{p_end}
+{phang2}{cmd:range}: the focal unit is outside every candidate's range on a
+factor, so any comparison on it extrapolates (King and Zeng 2006).{p_end}
+{phang2}{cmd:support}: the {it:k}-th peer is farther from the focal unit than
+the median candidate ({cmd:r(kth_dist)} against {cmd:r(median_dist)}), so the
+group reaches past typical candidates.{p_end}
+{phang2}{cmd:shortfall}: fewer peers than {opt k()} asked for
+({cmd:r(k)} against {cmd:r(k_asked)}).{p_end}
+{phang2}{cmd:sparse}: the pool has fewer than {opt mincell()} candidates.{p_end}
+{phang2}{cmd:collinear}: a factor is constant or a linear combination of the
+others; the note names it, and it adds nothing to the distance.{p_end}
+{phang2}{cmd:fallback}: the Mahalanobis distance could not be computed (too few
+units for the factors), and the standardized Euclidean distance was used.{p_end}
+{phang2}{cmd:weights}: for {cmd:entropy} and {cmd:synth} with 4 or more peers,
+the effective number of peers is below half their count or one weight exceeds
+.25.{p_end}
+{phang2}{cmd:noconverge}: entropy balancing did not converge (Hainmueller 2012),
+which usually means the focal unit is outside the pool's convex hull.{p_end}
+{phang2}{cmd:outlier_skipped}: {cmd:prune(outliers)} was not possible (too few
+units for the factors).{p_end}
+{phang2}{cmd:focal_size}, {cmd:focal_flag}: the focal unit meets a
+{cmd:size()} or {cmd:flag()} rule; it is kept.{p_end}
+
+{pstd}
+{bf:For a dashboard.} {cmd:r(status)} is an 11 x 1 matrix of counts by status
+code, with row names; {cmd:r(prune)} has the five pruning counts (missing,
+size, flag, outlier, distance); the scalars {cmd:r(N_scope)},
+{cmd:r(N_pruned)}, {cmd:r(pruned_missing)}, and the rest hold the same numbers;
+{cmd:r(prune_text)} is the {bf:units:} line as text. {opt ledger()} writes the
+unit-level file. {cmd:svmat} or {cmd:matrix list} turns the matrices into
+data:{p_end}
+{phang2}{cmd:. matrix S = r(status)}{p_end}
+{phang2}{cmd:. preserve}{p_end}
+{phang2}{cmd:. clear}{p_end}
+{phang2}{cmd:. svmat S, names(col)}{p_end}
+{phang2}{cmd:. local r : rownames S}{p_end}
+{phang2}{cmd:. gen str20 status = word("`r'", _n)}{p_end}
+{phang2}{cmd:. graph hbar (asis) units, over(status, sort(1) descending)}{p_end}
+{phang2}{cmd:. restore}{p_end}
+
+
 {marker checks}{...}
 {title:Checking the choice}
 
 {pstd}
 The three subcommands replay the last {cmd:peerpick} call with one thing varied
 at a time. They need {opt outcome()} in that call, and they leave the original
-run's variables in place when they finish.{p_end}
+run's variables in place when they finish. They keep the call's pruning rules
+but do not write its ledger again. A rerun that fails (for example, because a
+dropped factor leaves nothing to match on) is skipped and counted in
+{cmd:r(n_failed)}.{p_end}
 
 {pstd}
 {bf:peerpick spec} is a specification curve. It reruns the call for every
@@ -436,8 +628,10 @@ comparison unit from the pool and re-picks, reporting the range of the gap and
 the mean overlap with the base group; and it drops each factor in turn,
 reporting the gap and overlap for each. A factor whose removal changes half the
 group, as share Hispanic does for a border county, is the factor that most
-determines the group, and that is worth saying in the report. The tables are in
-{cmd:r(loo)} and {cmd:r(dropfactor)}.{p_end}
+determines the group, and that is worth saying in the report. When the call
+has a {opt path()} (or is {cmd:trajectory} with factors), two more rows match
+on the factors alone ({cmd:covariates_only}) and on the path alone
+({cmd:path_only}). The tables are in {cmd:r(loo)} and {cmd:r(dropfactor)}.{p_end}
 
 
 {marker examples}{...}
@@ -460,6 +654,21 @@ FRED, 2000-2024.{p_end}
 
 {pstd}{bf:Standardized Euclidean distance, poverty and share Hispanic counted double, and a caliper}{p_end}
 {phang2}{cmd:. peerpick pov lpop hisp medage, id(fips5) focal(48479) distance(euclidean) weights(2 1 2 1) caliper(2) k(10) outcome(unins) replace}{p_end}
+
+{pstd}{bf:Pruning: small counties and multivariate outliers out, every unit's status kept}{p_end}
+{phang2}{cmd:. peerpick pov lpop hisp medage, id(fips5) focal(48479) name(county_name) strata(metro) k(10) outcome(unins) prune(size(pop 10000) outliers) replace}{p_end}
+{phang2}{cmd:. matrix list r(prune)}{p_end}
+{phang2}{cmd:. display "`r(prune_text)'"}{p_end}
+{phang2}{cmd:. tabulate pp_status}{p_end}
+
+{pstd}{bf:The same, with a ledger file for a dashboard or a reviewer}{p_end}
+{phang2}{cmd:. peerpick pov lpop hisp medage, id(fips5) focal(48479) name(county_name) strata(metro) k(10) outcome(unins) prune(size(pop 10000)) ledger(webb_ledger.csv, replace) replace nodisplay}{p_end}
+{phang2}{cmd:. import delimited using webb_ledger.csv, clear}{p_end}
+{phang2}{cmd:. tabulate pp_status_text}{p_end}
+
+{pstd}{bf:The 0.1.x distance scale: covariance over the stratum only}{p_end}
+{phang2}{cmd:. use tx_counties, clear}{p_end}
+{phang2}{cmd:. peerpick pov lpop hisp medage, id(fips5) focal(48479) strata(metro) k(10) outcome(unins) covariance(pool)}{p_end}
 
 {pstd}{bf:Coarsened cells: terciles on three factors, then the nearest within the cell}{p_end}
 {phang2}{cmd:. peerpick pov lpop hisp, id(fips5) focal(48479) method(cem) bins(3) k(10) outcome(unins) replace}{p_end}
@@ -488,6 +697,10 @@ FRED, 2000-2024.{p_end}
 {phang2}{cmd:. use tx_county_panel, clear}{p_end}
 {phang2}{cmd:. peerpick, id(fips5) focal(48479) name(county_name) method(trajectory) time(year) outcome(pov) pre(2010 2019) k(8)}{p_end}
 {phang2}{cmd:. peerpick, id(fips5) focal(48479) name(county_name) method(trajectory) time(year) outcome(pov) pre(2010 2019) k(8) growth replace}{p_end}
+
+{pstd}{bf:Factors and the pre-period path together: median income at 2019 and the poverty path}{p_end}
+{phang2}{cmd:. peerpick mhi, id(fips5) focal(48479) name(county_name) method(trajectory) time(year) outcome(pov) pre(2010 2019) k(8) pathweight(2) replace}{p_end}
+{phang2}{cmd:. peerpick stability}{p_end}
 
 {pstd}{bf:Synthetic control: a synthetic Texas from other states' unemployment paths}{p_end}
 {phang2}{cmd:. use us_states, clear}{p_end}
@@ -543,10 +756,17 @@ no cross-validated bandwidths, no doubly robust estimators. For those, build
 the pool and factors here and hand the data to a dedicated estimation command.{p_end}
 
 {pstd}
-The Mahalanobis distance uses the pool's covariance matrix. With strongly
-collinear factors it is still defined (a generalized inverse is used) but the
-distance then reflects the subspace the factors span. Prefer fewer, less
-redundant factors.{p_end}
+The Mahalanobis distance uses the covariance matrix over the sample (or the
+pool, with {cmd:covariance(pool)}). With strongly collinear factors it is still
+defined (a generalized inverse is used) but the distance then reflects the
+subspace the factors span; the {cmd:collinear} check names the factors that
+add nothing. Prefer fewer, less redundant factors.{p_end}
+
+{pstd}
+The outlier test uses the classical {helpb hadimvo} procedure, which is less
+robust than a minimum covariance determinant estimator when outliers cluster.
+Treat its flags as a prompt to look, and prefer {cmd:flag()} with a variable
+you built for a reason you can state.{p_end}
 
 {pstd}
 The replay subcommands rebuild the last call from its text, so they need the
@@ -562,7 +782,16 @@ overwritten and restored).{p_end}
 {synoptset 20 tabbed}{...}
 {p2col 5 20 24 2: Scalars}{p_end}
 {synopt :{cmd:r(k)}}number of comparison units{p_end}
-{synopt :{cmd:r(N_pool)}}candidates after {ifin} and {opt strata()}{p_end}
+{synopt :{cmd:r(k_asked)}}the {opt k()} asked for{p_end}
+{synopt :{cmd:r(N_scope)}}units after {ifin} (the rows of the status table){p_end}
+{synopt :{cmd:r(N)}}units left after missing values and pruning{p_end}
+{synopt :{cmd:r(N_pool)}}candidates after {ifin}, pruning, and {opt strata()}{p_end}
+{synopt :{cmd:r(N_pruned)}}units pruned for any reason (codes 5 to 9){p_end}
+{synopt :{cmd:r(pruned_missing)}}, {cmd:r(pruned_size)}, {cmd:r(pruned_flag)}, {cmd:r(pruned_outlier)}, {cmd:r(pruned_distance)}: units pruned by each rule{p_end}
+{synopt :{cmd:r(N_excluded)}}, {cmd:r(N_stratum)}, {cmd:r(N_cell)}, {cmd:r(N_notpicked)}: units with codes 10, 4, 11, 3{p_end}
+{synopt :{cmd:r(n_outliers)}}candidates flagged as outliers but kept{p_end}
+{synopt :{cmd:r(kth_dist)}}, {cmd:r(median_dist)}: distance of the farthest peer and of the median candidate{p_end}
+{synopt :{cmd:r(pathweight)}}the {opt pathweight()} used{p_end}
 {synopt :{cmd:r(ess)}}effective number of comparison units, (sum w)^2 / sum w^2{p_end}
 {synopt :{cmd:r(focal_y)}}focal value of the outcome{p_end}
 {synopt :{cmd:r(peer_y)}}weighted peer mean of the outcome{p_end}
@@ -583,23 +812,32 @@ overwritten and restored).{p_end}
 {synopt :{cmd:r(focal)}}id of the focal unit{p_end}
 {synopt :{cmd:r(method)}}, {cmd:r(distance)}, {cmd:r(factors)}, {cmd:r(strata)}, {cmd:r(id)}, {cmd:r(outcome)}, {cmd:r(generate)}{p_end}
 {synopt :{cmd:r(note)}}a one-line note on the method's result{p_end}
+{synopt :{cmd:r(covariance)}}, {cmd:r(path)}: the {opt covariance()} and {opt path()} used{p_end}
+{synopt :{cmd:r(prune_rules)}}the {opt prune()} rules, as parsed{p_end}
+{synopt :{cmd:r(prune_text)}}the {bf:units:} line: counts by status and reason{p_end}
+{synopt :{cmd:r(checks)}}keywords of the checks that fired{p_end}
+{synopt :{cmd:r(checks_text)}}one sentence per check, separated by " || "{p_end}
+{synopt :{cmd:r(ledger)}}the ledger file written{p_end}
 {synopt :{cmd:r(cmdline)}}the call{p_end}
 
 {p2col 5 20 24 2: Matrices}{p_end}
 {synopt :{cmd:r(balance)}}factors by (focal, peers, sample, stddiff){p_end}
 {synopt :{cmd:r(path)}}periods by (time, focal, synthetic, gap) ({cmd:synth}){p_end}
+{synopt :{cmd:r(status)}}units by status code, 11 x 1, with row names{p_end}
+{synopt :{cmd:r(prune)}}units pruned by rule, 5 x 1 (missing, size, flag, outlier, distance){p_end}
 {p2colreset}{...}
 
 {pstd}{cmd:peerpick spec} stores {cmd:r(specs)} (spec, k, mahalanobis, dropped,
-strata, npeers, gap, lb, ub, jaccard), {cmd:r(n_spec)}, {cmd:r(gap_min)},
+strata, npeers, gap, lb, ub, jaccard), {cmd:r(n_spec)}, {cmd:r(n_failed)}, {cmd:r(gap_min)},
 {cmd:r(gap_max)}, {cmd:r(gap_base)}.{p_end}
 
 {pstd}{cmd:peerpick placebo} stores {cmd:r(placebo)} (gap, npeers, focal),
-{cmd:r(n_placebo)}, {cmd:r(share_ge)}, {cmd:r(pctile)}, {cmd:r(gap_base)}.{p_end}
+{cmd:r(n_placebo)}, {cmd:r(n_failed)}, {cmd:r(share_ge)}, {cmd:r(pctile)}, {cmd:r(gap_base)}.{p_end}
 
 {pstd}{cmd:peerpick stability} stores {cmd:r(loo)} (gap, npeers, jaccard; one
-row per dropped comparison unit), {cmd:r(dropfactor)} (the same, one row per
-dropped factor), {cmd:r(gap_base)}.{p_end}
+row per dropped comparison unit), {cmd:r(dropfactor)} (gap, npeers, jaccard,
+shared; one row per dropped factor, plus {cmd:covariates_only} and
+{cmd:path_only} when there is a path), {cmd:r(n_failed)}, {cmd:r(gap_base)}.{p_end}
 
 
 {marker related}{...}
@@ -611,6 +849,10 @@ and the comparison group is a donor pool for a before/after design, use
 {cmd:peermatch} (same author): it picks policy twins by Mahalanobis distance
 within strata and a caliper, matches on the outcome's pre-policy path, prints
 balance and a stability check, and writes the shortlist as a ledger file.
+Since version 0.3.0 {cmd:peermatch} runs through {cmd:peerpick} and keeps its
+own syntax and results; {cmd:peerpick} with {opt path()} or
+{cmd:method(trajectory)} does the same with the pruning, status, and checks
+described here.
 Hand its twins to {cmd:synth}, {cmd:scpi}, or {cmd:sdid} for weights and
 intervals, or to {cmd:didregress}, {cmd:csdid}, or {cmd:did_multiplegt} for
 difference-in-differences.  {cmd:peerpick} is for the benchmarking question,
@@ -633,6 +875,24 @@ methods for comparative case studies: Estimating the effect of California's
 tobacco control program. {it:Journal of the American Statistical Association}
 105: 493-505. {browse "https://doi.org/10.1198/jasa.2009.ap08746":doi:10.1198/jasa.2009.ap08746}{p_end}
 
+{phang}Abadie, A. 2021. Using synthetic controls: Feasibility, data requirements,
+and methodological aspects. {it:Journal of Economic Literature} 59: 391-425.
+{browse "https://doi.org/10.1257/jel.20191450":doi:10.1257/jel.20191450}{p_end}
+
+{phang}Crump, R. K., V. J. Hotz, G. W. Imbens, and O. A. Mitnik. 2009. Dealing
+with limited overlap in estimation of average treatment effects.
+{it:Biometrika} 96: 187-199.
+{browse "https://doi.org/10.1093/biomet/asn055":doi:10.1093/biomet/asn055}{p_end}
+
+{phang}Hadi, A. S. 1992. Identifying multiple outliers in multivariate data.
+{it:Journal of the Royal Statistical Society, Series B} 54: 761-771.
+{browse "https://doi.org/10.1111/j.2517-6161.1992.tb01449.x":doi:10.1111/j.2517-6161.1992.tb01449.x}{p_end}
+
+{phang}Hadi, A. S. 1994. A modification of a method for the detection of
+outliers in multivariate samples.
+{it:Journal of the Royal Statistical Society, Series B} 56: 393-396.
+{browse "https://doi.org/10.1111/j.2517-6161.1994.tb01988.x":doi:10.1111/j.2517-6161.1994.tb01988.x}{p_end}
+
 {phang}Hainmueller, J. 2012. Entropy balancing for causal effects: A
 multivariate reweighting method to produce balanced samples in observational
 studies. {it:Political Analysis} 20: 25-46.
@@ -641,6 +901,10 @@ studies. {it:Political Analysis} 20: 25-46.
 {phang}Iacus, S. M., G. King, and G. Porro. 2012. Causal inference without
 balance checking: Coarsened exact matching. {it:Political Analysis} 20: 1-24.
 {browse "https://doi.org/10.1093/pan/mpr013":doi:10.1093/pan/mpr013}{p_end}
+
+{phang}King, G., and L. Zeng. 2006. The dangers of extreme counterfactuals.
+{it:Political Analysis} 14: 131-159.
+{browse "https://doi.org/10.1093/pan/mpj004":doi:10.1093/pan/mpj004}{p_end}
 
 {phang}Lawson, C. L., and R. J. Hanson. 1974.
 {it:Solving Least Squares Problems}. Englewood Cliffs, NJ: Prentice-Hall. Reprinted 1995, Philadelphia:
@@ -658,6 +922,12 @@ curve analysis. {it:Nature Human Behaviour} 4: 1208-1214.
 {phang}Stuart, E. A. 2010. Matching methods for causal inference: A review and
 a look forward. {it:Statistical Science} 25: 1-21.
 {browse "https://doi.org/10.1214/09-STS313":doi:10.1214/09-STS313}{p_end}
+
+{phang}von Elm, E., D. G. Altman, M. Egger, S. J. Pocock, P. C. G{c o:}tzsche, and
+J. P. Vandenbroucke. 2007. The Strengthening the Reporting of Observational
+Studies in Epidemiology (STROBE) statement: Guidelines for reporting
+observational studies. {it:Lancet} 370: 1453-1457.
+{browse "https://doi.org/10.1016/S0140-6736(07)61602-X":doi:10.1016/S0140-6736(07)61602-X}{p_end}
 
 
 {marker author}{...}

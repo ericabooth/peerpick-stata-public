@@ -66,12 +66,52 @@ peerpick spec, k(5 10 15) distance(all) dropone nostrata graph
 peerpick placebo, graph
 peerpick stability
 
+* ---- pruning: every unit keeps a status, the counts go to r() ----------
+* small counties and multivariate outliers out; Webb itself is never pruned
+peerpick pov lpop hisp medage pct65 bach unemp, id(fips5) focal(48479) ///
+    name(county_name) strata(metro) k(10) outcome(unins) ///
+    prune(size(pop 10000) outliers) replace
+matrix list r(prune)
+matrix list r(status)
+display "`r(prune_text)'"
+display "`r(checks)'"
+tabulate pp_status
+
+* the 0.1.x distance scale: covariance over the metro stratum only
+peerpick pov lpop hisp medage pct65 bach unemp, id(fips5) focal(48479) ///
+    name(county_name) strata(metro) k(10) outcome(unins) covariance(pool) replace
+
+* ---- a ledger file for a dashboard, and the counts as a chart ------------
+peerpick pov lpop hisp medage pct65 bach unemp, id(fips5) focal(48479) ///
+    name(county_name) strata(metro) k(10) outcome(unins) ///
+    prune(size(pop 10000)) ledger(webb_ledger.csv, replace) replace nodisplay
+matrix S = r(status)
+preserve
+clear
+svmat S, names(col)
+local r : rownames S
+generate str20 status = word("`r'", _n)
+list status units, noobs
+graph hbar (asis) units, over(status, sort(1) descending) ///
+    title("What happened to each county") ytitle("counties")
+restore
+preserve
+import delimited using webb_ledger.csv, clear
+tabulate pp_status_text
+list county_name pp_reason if pp_status == 2, noobs
+restore
+
 * ---- trajectory on the county poverty panel -----------------------------
 use "`data'/tx_county_panel.dta", clear
 peerpick, id(fips5) focal(48479) name(county_name) method(trajectory) ///
     time(year) outcome(pov) pre(2010 2019) k(8)
 peerpick, id(fips5) focal(48479) name(county_name) method(trajectory) ///
     time(year) outcome(pov) pre(2010 2019) k(8) growth replace
+
+* factors and the poverty path together: median income at 2019, path counted double
+peerpick mhi, id(fips5) focal(48479) name(county_name) method(trajectory) ///
+    time(year) outcome(pov) pre(2010 2019) k(8) pathweight(2) replace
+peerpick stability
 
 * ---- synthetic control on the state panel ------------------------------
 use "`data'/us_states.dta", clear

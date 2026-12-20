@@ -11,6 +11,13 @@ d a panel, or synthetic-control weights.  Every method leaves the same
 d things behind: a flag, a weight, a distance, a rank, a balance table,
 d and the gap on an outcome with an interval.
 d
+d Pruning is reported by default and applied on request: every unit
+d gets a status (peer, not picked, outside the stratum, pruned for
+d missing values, size, outliers, a flag, or distance), the counts are
+d returned in r() for a table or chart, and ledger() writes one row per
+d unit with the reason.  Factors and the pre-period outcome path can
+d be matched together, with a stated weight.
+d
 d Three subcommands replay the call to check the choice: a specification
 d curve over k, distance, factors, and strata; placebo gaps with every
 d unit as the focal; and leave-one-out stability over comparison units
@@ -36,4 +43,7 @@ f examples/peerpick_examples.do
 f tests/test01_methods.do
 f tests/test02_panel_subcommands.do
 f tests/test03_regressions.do
+f tests/test04_v020.do
+f tests/test05_pruning.do
+f tests/runall.do
 f simulator/peer_simulator.html
