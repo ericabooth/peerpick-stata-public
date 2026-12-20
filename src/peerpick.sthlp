@@ -381,7 +381,7 @@ separated by spaces. Values not in the pool are reported and ignored.
 {opt prune(rules)} drops units from the sample before anything is picked. The
 rules, which may be combined, are:{p_end}
 {phang2}{cmd:outliers} or {cmd:outliers(}{it:#}{cmd:)}: drop units that
-{helpb hadimvo} (Hadi 1992, 1994) flags as multivariate outliers on the factors
+Hadi's (1992, 1994) test flags as multivariate outliers on the factors
 at significance level {it:#} (default .05). Cross-sectional data only.{p_end}
 {phang2}{cmd:size(}{it:varname #}{cmd:)}: drop units whose value of
 {it:varname} (its mean over periods, in a panel) is below {it:#}. Give
@@ -551,16 +551,20 @@ the choice to you and states it. Trimming units without overlap is a standard,
 defensible step (Crump et al. 2009), as is restricting a donor pool to units
 similar to the focal unit and removing units with shocks of their own
 (Abadie 2021); {cmd:size()} and {cmd:flag()} are those two steps.
-{cmd:outliers} uses Hadi's (1992, 1994) multivariate outlier test through
-{helpb hadimvo}.{p_end}
+{cmd:outliers} uses Hadi's (1992, 1994) multivariate outlier test, computed in
+Mata with the algorithm of {helpb hadimvo} (same flags and distances, faster,
+and it leaves the random-number state alone).{p_end}
 
 {pstd}
 {bf:Checks} (reported, never applied). Each check that fires adds a keyword to
 {cmd:r(checks)} and a sentence to {cmd:r(checks_text)} (sentences are
 separated by " || "), and prints a {bf:check:} line:{p_end}
-{phang2}{cmd:outliers}: candidates that {helpb hadimvo} flags at .05 are
+{phang2}{cmd:outliers}: candidates that the Hadi test flags at .05 are
 counted ({cmd:r(n_outliers)}) and marked in the ledger but kept;
-{cmd:focal_outlier} when the focal unit itself is flagged.{p_end}
+{cmd:focal_outlier} when the focal unit itself is flagged. The test's time
+grows with the square of the number of units, so by default it runs only when
+5,000 or fewer units are in scope (about 5 seconds at 5,000);
+{cmd:prune(outliers)} runs it at any size.{p_end}
 {phang2}{cmd:range}: the focal unit is outside every candidate's range on a
 factor, so any comparison on it extrapolates (King and Zeng 2006).{p_end}
 {phang2}{cmd:support}: the {it:k}-th peer is farther from the focal unit than
@@ -578,8 +582,9 @@ the effective number of peers is below half their count or one weight exceeds
 .25.{p_end}
 {phang2}{cmd:noconverge}: entropy balancing did not converge (Hainmueller 2012),
 which usually means the focal unit is outside the pool's convex hull.{p_end}
-{phang2}{cmd:outlier_skipped}: {cmd:prune(outliers)} was not possible (too few
-units for the factors).{p_end}
+{phang2}{cmd:outlier_skipped}: the outlier test did not run, because more than
+5,000 units are in scope (default check only), there are too few units for the
+factors, or the factors are collinear.{p_end}
 {phang2}{cmd:focal_size}, {cmd:focal_flag}: the focal unit meets a
 {cmd:size()} or {cmd:flag()} rule; it is kept.{p_end}
 
@@ -588,16 +593,20 @@ units for the factors).{p_end}
 code, with row names; {cmd:r(prune)} has the five pruning counts (missing,
 size, flag, outlier, distance); the scalars {cmd:r(N_scope)},
 {cmd:r(N_pruned)}, {cmd:r(pruned_missing)}, and the rest hold the same numbers;
-{cmd:r(prune_text)} is the {bf:units:} line as text. {opt ledger()} writes the
-unit-level file. {cmd:svmat} or {cmd:matrix list} turns the matrices into
+{cmd:r(prune_text)} is the {bf:units:} line as text, and {cmd:r(prune_note)} is
+a one-line summary sized for a graph note, for example "10 peer(s) from 254
+units; pruned: 1 missing (unins 1), 92 size (pop < 10000), 0 outlier(s); 87
+outside stratum". The {opt graph} option adds it to its own note.
+{opt ledger()} writes the unit-level file. {cmd:svmat} or {cmd:matrix list} turns the matrices into
 data:{p_end}
 {phang2}{cmd:. matrix S = r(status)}{p_end}
+{phang2}{cmd:. local note `"`r(prune_note)'"'}{p_end}
 {phang2}{cmd:. preserve}{p_end}
 {phang2}{cmd:. clear}{p_end}
 {phang2}{cmd:. svmat S, names(col)}{p_end}
 {phang2}{cmd:. local r : rownames S}{p_end}
 {phang2}{cmd:. gen str20 status = word("`r'", _n)}{p_end}
-{phang2}{cmd:. graph hbar (asis) units, over(status, sort(1) descending)}{p_end}
+{phang2}{cmd:. graph hbar (asis) units, over(status, sort(1) descending) note(`"`note'"')}{p_end}
 {phang2}{cmd:. restore}{p_end}
 
 
@@ -772,7 +781,7 @@ subspace the factors span; the {cmd:collinear} check names the factors that
 add nothing. Prefer fewer, less redundant factors.{p_end}
 
 {pstd}
-The outlier test uses the classical {helpb hadimvo} procedure, which is less
+The outlier test uses the classical Hadi procedure of {helpb hadimvo}, which is less
 robust than a minimum covariance determinant estimator when outliers cluster.
 Treat its flags as a prompt to look, and prefer {cmd:flag()} with a variable
 you built for a reason you can state.{p_end}
@@ -827,6 +836,7 @@ fine. The generated variables are overwritten and restored.{p_end}
 {synopt :{cmd:r(covariance)}}, {cmd:r(path)}: the {opt covariance()} and {opt path()} used{p_end}
 {synopt :{cmd:r(prune_rules)}}the {opt prune()} rules, as parsed{p_end}
 {synopt :{cmd:r(prune_text)}}the {bf:units:} line: counts by status and reason{p_end}
+{synopt :{cmd:r(prune_note)}}a one-line summary of the same counts, for a graph note{p_end}
 {synopt :{cmd:r(checks)}}keywords of the checks that fired{p_end}
 {synopt :{cmd:r(checks_text)}}one sentence per check, separated by " || "{p_end}
 {synopt :{cmd:r(ledger)}}the ledger file written{p_end}

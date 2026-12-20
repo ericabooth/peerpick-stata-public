@@ -70,7 +70,7 @@ peerpick pov lpop hisp medage pct65 bach unemp, id(fips5) focal(48479) ///
 | missing values | always | drops units missing a factor, the outcome, a stratum, or part of the path; counts by variable; error 416 if the focal unit is missing one |
 | `prune(size(var #))` | off | drops units with `var` below `#` (the unit mean, in a panel) |
 | `prune(flag(var))` | off | drops units where `var` is nonzero: own policy change, known data problem |
-| `prune(outliers[(p)])` | flagged, kept | Hadi multivariate outlier test (`hadimvo`) on the factors; drops the flagged units when asked |
+| `prune(outliers[(p)])` | flagged, kept | Hadi multivariate outlier test (the `hadimvo` algorithm, in Mata) on the factors; by default only up to 5,000 units; drops the flagged units when asked |
 | `caliper(#)` | off | candidates beyond the distance get their own status, and the note gives the nearest candidate's distance |
 | checks | on | `range`, `support`, `shortfall`, `sparse` (`mincell()`), `collinear`, `fallback`, `weights`, `noconverge`, `focal_outlier`: reported, never applied |
 

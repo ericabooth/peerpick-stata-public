@@ -390,11 +390,30 @@ program define _pp_core, rclass
     local outvars `factors' `path'
     local outran 0
     local nout 0
-    if !`panel' & "`outvars'" != "" & ("`checks'" == "" | `r_outl') {
-        capture qui hadimvo `outvars' if `touse', generate(`oflag'_h `odist'_h) p(`r_outp')
-        if _rc {
+    * the test grows with the square of the number of units: run it by
+    * default only up to 5,000 units; prune(outliers) always runs it
+    local hskip 0
+    if !`panel' & "`outvars'" != "" & "`checks'" == "" & !`r_outl' {
+        qui count if `touse'
+        if r(N) > 5000 {
+            local hskip 1
             local checklist `checklist' outlier_skipped
-            local checktext `"`checktext' || the outlier test did not run (hadimvo error `=_rc')"'
+            local checktext `"`checktext' || the outlier test was skipped: `=string(r(N), "%12.0fc")' units is above the 5,000 at which it runs by default (it takes minutes on large files); prune(outliers) runs it"'
+        }
+    }
+    if !`panel' & "`outvars'" != "" & ("`checks'" == "" | `r_outl') & !`hskip' {
+        * Hadi (1992, 1994) test, the algorithm of Stata's hadimvo, in Mata:
+        * the same flags and distances, far faster on large files, and no
+        * draw from the random-number stream
+        qui gen byte `oflag'_h = .
+        qui gen double `odist'_h = .
+        local _hrc 0
+        mata: _pp_hadi("`outvars'", "`touse'", `r_outp', "`oflag'_h", "`odist'_h")
+        if `_hrc' {
+            drop `oflag'_h `odist'_h
+            local hwhy = cond(`_hrc' == 2001, "too few units for the number of factors", "the factors are collinear")
+            local checklist `checklist' outlier_skipped
+            local checktext `"`checktext' || the outlier test did not run (`hwhy')"'
         }
         else {
             local outran 1
@@ -655,6 +674,18 @@ program define _pp_core, rclass
     if `n11' > 0 local ptext "`ptext'; `n11' `cellwhy'"
     if `caliper' > 0 local ptext "`ptext'; `n9' beyond the caliper"
     local ptext "`ptext'; `n3' candidate(s) not picked; `n2' peer(s)"
+    * a short version of the same counts for a graph note or a dashboard label
+    local pn ""
+    if `n5' > 0 local pn "`pn', `n5' missing (`mt')"
+    if "`r_sizes'" != "" local pn "`pn', `n6' size (`stx')"
+    if "`r_flags'" != "" local pn "`pn', `n8' flag (`r_flags')"
+    if `r_outl' local pn "`pn', `n7' outlier(s)"
+    if `caliper' > 0 local pn "`pn', `n9' beyond caliper"
+    local pn = substr("`pn'", 3, .)
+    if "`pn'" == "" local pn "none"
+    local pnote "`n2' peer(s) from `nscope' units; pruned: `pn'"
+    if `n10' > 0 local pnote "`pnote'; `n10' excluded"
+    if `n4' > 0 local pnote "`pnote'; `n4' outside stratum"
 
     tempname PR ST
     matrix `PR' = (`n5' \ `n6' \ `n8' \ `n7' \ `n9')
@@ -871,6 +902,7 @@ program define _pp_core, rclass
     return local  note      `"`note'"'
     return local  prune_rules `"`r_text'"'
     return local  prune_text `"`ptext'"'
+    return local  prune_note `"`pnote'"'
     return local  checks    "`checklist'"
     return local  checks_text `"`checktext'"'
     if `"`ledger'"' != "" return local ledger `"`s(ledgerfile)'"'
@@ -1516,6 +1548,7 @@ program define _pp_graph
     local outcome `r(outcome)'
     local focal   `"`r(focal)'"'
     local name    `r(name)'
+    local pnote   `"`r(prune_note)'"'
     if "`outcome'" == "" {
         di as txt "graph needs outcome()"
         exit
@@ -1528,6 +1561,12 @@ program define _pp_graph
     else               qui gen str `lab' = string(`id') if inlist(`gen'_peer, 1, 2)
     qui gen double `yp' = `outcome' if `gen'_peer == 1
     qui gen double `yf' = `outcome' if `gen'_peer == 2
+    * title: the focal unit's name when name() was given, else its id
+    local ftitle `"`focal'"'
+    if "`name'" != "" {
+        qui levelsof `lab' if `gen'_peer == 2, local(fl) clean
+        if `"`fl'"' != "" local ftitle `"`fl'"'
+    }
     label var `yp' "comparison units"
     label var `yf' "focal unit"
     local sv ""
@@ -1535,9 +1574,9 @@ program define _pp_graph
     graph dot (asis) `yp' `yf' if inlist(`gen'_peer, 1, 2), over(`lab', sort(`outcome') descending label(labsize(small))) ///
         marker(1, msymbol(O) mcolor("12 85 165")) marker(2, msymbol(D) msize(medlarge) mcolor("242 104 82")) ///
         yline(`py', lpattern(dash) lcolor("242 104 82")) ///
-        ytitle("`outcome'") title("`focal' and its comparison group", size(medsmall)) ///
-        legend(order(2 1) rows(1) size(small)) ///
-        note("dashed line: weighted peer mean", size(vsmall)) `sv'
+        ytitle("`outcome'") title(`"`ftitle' and its comparison group"', size(medsmall)) ///
+        legend(order(2 1) rows(1) size(small) position(6)) graphregion(margin(l+4 r+2)) ///
+        note(`"dashed line: weighted peer mean"' `"`pnote'"', size(vsmall)) `sv'
 end
 
 
@@ -2142,6 +2181,101 @@ void _pp_traj(string scalar id, string scalar time, string scalar y,
 }
 
 // Lawson-Hanson nonnegative least squares
+// Hadi (1992, 1994) multivariate outlier test, step for step as in Stata's
+// hadimvo.ado 1.3.1 (which uses regress/predict hat values and sort); here
+// the hat values are computed directly. Sets local _hrc: 0 ran, 2001 too few
+// observations (N <= 3k+1), 399 collinear subset at (N+k+1)/2.
+real scalar _pp_hmed(real colvector x)
+{
+    real colvector s
+    real scalar n
+    s = sort(x, 1)
+    n = rows(s)
+    if (mod(n, 2)) return(s[(n + 1)/2])
+    return((s[n/2] + s[n/2 + 1])/2)
+}
+
+real scalar _pp_hrank(real matrix A)
+{
+    return(sum(diagonal(invsym(A'A)) :!= 0))
+}
+
+void _pp_hmaked(real matrix X, real colvector ord, real scalar r, real colvector D)
+{
+    real colvector rows
+    real matrix Xc
+    rows = ord[|1 \ r|]
+    Xc = X :- mean(X[rows, .])
+    D = rowsum((Xc * invsym(Xc[rows, .]' * Xc[rows, .])) :* Xc)
+    ord = order((D, (1::rows(X))), (1, 2))
+}
+
+void _pp_hadi(string scalar vars, string scalar tv, real scalar p,
+              string scalar fname, string scalar dname)
+{
+    real matrix X, Xc
+    real colvector D, ord, keep, rows
+    real rowvector C
+    real scalar N, k, j, r, half, cf, chi2, pp
+
+    st_local("_hrc", "0")
+    X = st_data(., tokens(vars), tv)
+    N = rows(X)
+    pp = (p >= 1 ? p/100 : p)
+    // variables regress would omit as collinear (or constant)
+    Xc = X :- mean(X)
+    keep = selectindex(diagonal(invsym(Xc' * Xc)) :!= 0)
+    if (rows(keep) == 0) {
+        st_local("_hrc", "399")
+        return
+    }
+    X = X[., keep]
+    k = cols(X)
+    if (3*k + 1 >= N) {
+        st_local("_hrc", "2001")
+        return
+    }
+    // step 0: order by distance from the coordinatewise medians
+    C = J(1, k, .)
+    for (j = 1; j <= k; j++) C[j] = _pp_hmed(X[., j])
+    Xc = X :- C
+    D = rowsum((Xc * invsym(Xc' * Xc)) :* Xc)
+    ord = order((D, (1::N)), (1, 2))
+    half = floor((N + k + 1)/2)
+    rows = ord[|1 \ half|]
+    Xc = X :- mean(X[rows, .])
+    D = rowsum((Xc * invsym(Xc[rows, .]' * Xc[rows, .])) :* Xc)
+    ord = order((D, (1::N)), (1, 2))
+    // step 1: a basic subset of k+1, expanded if it is singular
+    r = k + 1
+    while (_pp_hrank(Xc[ord[|1 \ r|], .]) != k) {
+        r++
+        if (r > half) {
+            st_local("_hrc", "399")
+            return
+        }
+    }
+    // steps 2 and 3: grow the subset one unit at a time to (N+k+1)/2
+    _pp_hmaked(X, ord, r, D)
+    while (r < half) {
+        r++
+        _pp_hmaked(X, ord, r, D)
+    }
+    // step 4: keep growing while the next unit is inside the cutoff
+    cf = (1 + 2/(N - 1 - 3*k) + (k + 1)/(N - k))^2
+    _pp_hmaked(X, ord, r, D)
+    D = (r - 1) * D / cf
+    chi2 = invchi2tail(k, pp/N)
+    while (D[ord[r + 1]] < chi2) {
+        if (N == r + 1) break
+        r++
+        _pp_hmaked(X, ord, r, D)
+        D = (r - 1) * D / cf
+    }
+    st_store(., fname, tv, D :>= chi2)
+    st_store(., dname, tv, sqrt(D))
+}
+
 real colvector _pp_nnls(real matrix A, real colvector b, real scalar tol, real scalar maxit)
 {
     real scalar n, it, j, jmax, alpha, inner

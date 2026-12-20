@@ -13,6 +13,15 @@ through this release.
   602.
 - `peerpick stability` without `outcome()` shows overlap only, with no empty
   gap column.
+- The Hadi outlier test now runs in Mata with `hadimvo`'s algorithm: the same
+  flags and distances (tested on 14 data sets), about seven times faster at
+  3,000 units, and it no longer moves the random-number state (`hadimvo`
+  draws `uniform()`, so every call used to change what `set seed` gives
+  later). The default check runs only up to 5,000 units in scope; above that a
+  `check:` line says it was skipped, and `prune(outliers)` runs it at any size.
+- `r(prune_note)`: a one-line summary of the pruning counts for a graph note
+  or dashboard label; the `graph` option adds it to its note, titles the graph
+  with the focal unit's name, and puts the legend below the plot.
 - `prune()` drops units before picking, only when asked: `size(var #)`,
   `flag(var)`, and `outliers[(#)]` (Hadi test through `hadimvo`, cross-section
   only). Missing values are always dropped, now counted by variable, and a

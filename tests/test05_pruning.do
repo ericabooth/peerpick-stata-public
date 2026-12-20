@@ -242,5 +242,50 @@ assert rowsof(A) == 3
 peerpick mpg price weight, id(make) focal("Volvo 260") k(3) prune(flag(foreign)) replace nodisplay
 assert foreign == 0 if pp_peer == 1
 
+* ---- the outlier test leaves the random-number state alone ------------------
+sysuse auto, clear
+set seed 4321
+local s0 "`c(rngstate)'"
+peerpick mpg price weight, id(make) focal("Volvo 260") k(3) replace nodisplay
+assert "`c(rngstate)'" == "`s0'"
+peerpick mpg price weight, id(make) focal("Volvo 260") k(3) prune(outliers) replace nodisplay
+assert "`c(rngstate)'" == "`s0'"
+
+* ---- r(prune_note): the counts in one line for a graph note -----------------
+sysuse auto, clear
+peerpick mpg price weight, id(make) focal("Volvo 260") k(3) replace nodisplay
+assert `"`r(prune_note)'"' == "3 peer(s) from 74 units; pruned: none"
+peerpick mpg price weight, id(make) focal("Volvo 260") k(3) strata(foreign) caliper(1) replace nodisplay
+assert `"`r(prune_note)'"' == "1 peer(s) from 74 units; pruned: 20 beyond caliper; 52 outside stratum"
+peerpick mpg price weight, id(make) focal("Volvo 260") k(3) prune(outliers flag(foreign)) replace nodisplay
+local pn `"`r(prune_note)'"'
+local no = r(pruned_outlier)
+local nf = r(pruned_flag)
+assert `"`pn'"' == "3 peer(s) from 74 units; pruned: `nf' flag (foreign), `no' outlier(s)"
+* the note goes straight into a graph
+peerpick mpg price weight, id(make) focal("Volvo 260") k(3) outcome(length) replace nodisplay graph
+graph describe Graph
+graph drop _all
+scatter mpg weight, note(`"`pn'"')
+graph drop _all
+
+* ---- above 5,000 units the default outlier test is skipped and says so -------
+clear
+set seed 11
+set obs 5200
+gen long id = _n
+gen x1 = rnormal()
+gen x2 = rnormal() + .5*x1
+peerpick x1 x2, id(id) focal(1) k(5) nodisplay
+assert strpos("`r(checks)'", "outlier_skipped") > 0
+assert strpos(`"`r(checks_text)'"', "5,200 units") > 0
+assert r(n_outliers) == 0
+* prune(outliers) runs it at any size
+replace x1 = x1 + 12 in 2/4
+peerpick x1 x2, id(id) focal(1) k(5) prune(outliers) replace nodisplay
+assert strpos("`r(checks)'", "outlier_skipped") == 0
+assert r(pruned_outlier) >= 3
+assert pp_status == 7 in 2/4
+
 di as res "test05_pruning: all checks passed"
 log close
