@@ -225,7 +225,15 @@ assert `"`r(peers)'"' == `"`wide'"'
 peerpick stability, nodisplay
 matrix F = r(dropfactor)
 local rn : rownames F
-assert "`rn'" == "size poor path_only"
+assert "`rn'" == "size poor covariates_only path_only"
+* covariates_only on a trajectory: the factors at the last pre period alone
+peerpick size poor if year == 2019, id(uid) focal("s1") k(3) replace nodisplay
+local fo `"`r(peers)'"'
+local inter : list wide & fo
+assert F[3, 4] == `: word count `inter''
+* id need be unique only within if/in; duplicates inside it still stop
+capture noisily peerpick size poor if year >= 2018, id(uid) focal("s1") k(3) replace nodisplay
+assert _rc == 459
 
 * ----------------------------------------------------------------------
 * G. Webb County: the 0.1.3 numbers come back with covariance(pool)

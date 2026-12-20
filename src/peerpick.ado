@@ -48,7 +48,7 @@ program define peerpick, rclass
          TOLerance(real 1e-8) ITERate(integer 500) GRAPH SAVing(string asis) ///
          EXCLude(string asis) DROPFactor(varlist) COVariance(string) ///
          PATH(varlist numeric) PATHWeight(real 1) PRUne(string asis) ///
-         MINCell(integer 5) LEDger(string asis) noCHECKs]
+         MINCell(integer 5) LEDger(string asis) noCHECKs FACTORSonly]
 
     * remember the call so the subcommands can replay it
     global PEERPICK_last `"`cmdline'"'
@@ -82,7 +82,7 @@ program define _pp_core, rclass
          TOLerance(real 1e-8) ITERate(integer 500) GRAPH SAVing(string asis) ///
          EXCLude(string asis) DROPFactor(varlist) COVariance(string) ///
          PATH(varlist numeric) PATHWeight(real 1) PRUne(string asis) ///
-         MINCell(integer 5) LEDger(string asis) noCHECKs]
+         MINCell(integer 5) LEDger(string asis) noCHECKs FACTORSonly]
 
     local factors `varlist'
     if "`dropfactor'" != "" {
@@ -179,25 +179,23 @@ program define _pp_core, rclass
         di as err "prune(outliers) works with cross-sectional data (one row per unit)"
         exit 198
     }
-    if `panel' {
-        capture isid `id' `time'
-        if _rc {
-            di as err "`id' and `time' do not uniquely identify observations"
-            exit 459
-        }
-    }
-    else {
-        capture isid `id'
-        if _rc {
-            di as err "`id' does not uniquely identify observations; for panel data add time()"
-            exit 459
-        }
-    }
 
     * ---- scope: every unit in if/in gets a status --------------------------
-    tempvar ord one stat why
+    tempvar ord one stat why dupid
     qui gen long `ord' = _n
     marksample touse, novarlist
+    * id (and time) must be unique within the sample if/in selects, so a
+    * panel can be used one period at a time with if
+    qui bysort `touse' `id' `time': gen byte `dupid' = (_N > 1) & `touse'
+    qui count if `dupid'
+    local ndup = r(N)
+    sort `ord'
+    drop `dupid'
+    if `ndup' > 0 {
+        if `panel' di as err "`id' and `time' do not uniquely identify observations"
+        else di as err "`id' does not uniquely identify observations; for panel data add time()"
+        exit 459
+    }
     tempvar scope
     qui gen byte `scope' = `touse'
     * one row per unit within the scope (for counting units, not rows)
@@ -485,7 +483,7 @@ program define _pp_core, rclass
     if "`method'" == "cluster"    _pp_cluster    `factors', id(`id') cand(`cand') focal(`isfocal') gen(`generate') nclusters(`nclusters') seed(`seed') touse(`touse')
     if "`method'" == "entropy"    _pp_entropy    `factors', id(`id') cand(`cand') focal(`isfocal') gen(`generate') tolerance(`tolerance') iterate(`iterate')
     if "`method'" == "list"       _pp_list,                  id(`id') cand(`cand') focal(`isfocal') gen(`generate') peers(`peers') factors(`factors') distance(`distance') weights(`weights') `so'
-    if "`method'" == "trajectory" _pp_trajectory `factors', id(`id') cand(`cand') focal(`isfocal') gen(`generate') k(`k') time(`time') outcome(`outcome') pre(`pre') `growth' weights(`weights') distance(`distance') pathweight(`pathweight') `so'
+    if "`method'" == "trajectory" _pp_trajectory `factors', id(`id') cand(`cand') focal(`isfocal') gen(`generate') k(`k') time(`time') outcome(`outcome') pre(`pre') `growth' weights(`weights') distance(`distance') pathweight(`pathweight') `so' `factorsonly'
     if "`method'" == "synth"      _pp_synth      `factors', id(`id') cand(`cand') focal(`isfocal') gen(`generate') time(`time') outcome(`outcome') pre(`pre') post(`post') tolerance(`tolerance') iterate(`iterate')
     local note `"`r(note)'"'
     if `"$PEERPICK_distfb"' != "" & "`distance'" == "mahalanobis" {
@@ -1230,10 +1228,14 @@ program define _pp_trajectory, rclass
     version 16
     syntax [varlist(numeric default=none)], id(varname) cand(varname) focal(varname) gen(name) ///
         k(integer) time(varname) outcome(varname) pre(numlist) [growth weights(string) ///
-        distance(string) pathweight(real 1) samp(string)]
+        distance(string) pathweight(real 1) samp(string) factorsonly]
     tokenize `pre'
     local p0 `1'
     local p1 `2'
+    if "`factorsonly'" != "" & "`varlist'" == "" {
+        di as err "factorsonly needs factors"
+        exit 198
+    }
     tempvar d
     qui gen double `d' = .
     mata: _pp_traj("`id'", "`time'", "`outcome'", "`cand'", "`focal'", `p0', `p1', "`growth'" != "", "`d'", "`samp'")
@@ -1252,8 +1254,15 @@ program define _pp_trajectory, rclass
         qui gen double `dc' = .
         mata: _pp_distvar("`varlist'", "`c1'", "`f1'", "`dc'", "`distance'", "`weights'", "`s1'")
         qui bysort `id': egen double `dcu' = max(`dc')
-        qui replace `d' = sqrt(`dcu'^2 + `pathweight' * `d'^2) if `d' < . & `dcu' < .
-        local note "distance combines the factors at `p1' with the `what' of `outcome' over `p0'-`p1' (z-scored by period; path weight `pathweight')"
+        if "`factorsonly'" != "" {
+            * used by peerpick stability: the factors alone, on the units with a complete path
+            qui replace `d' = `dcu' if `d' < . & `dcu' < .
+            local note "distance = the factors at `p1' only (the path of `outcome' is not used)"
+        }
+        else {
+            qui replace `d' = sqrt(`dcu'^2 + `pathweight' * `d'^2) if `d' < . & `dcu' < .
+            local note "distance combines the factors at `p1' with the `what' of `outcome' over `p0'-`p1' (z-scored by period; path weight `pathweight')"
+        }
     }
     * d is filled on every row of a unit; takek works on one row per unit
     tempvar one dd
@@ -1509,6 +1518,7 @@ program define _pp_rebuild, sclass
             else if "`d'" == "path"       local minlen 4
             else if "`d'" == "pathweight" local minlen 5
             else if "`d'" == "growth"     local minlen 4
+            else if "`d'" == "factorsonly" local minlen 7
             if length("`tname'") >= `minlen' & substr("`d'", 1, length("`tname'")) == "`tname'" local hit 1
         }
         if !`hit' local kept `"`kept' `tok'"'
@@ -1741,7 +1751,7 @@ program define _pp_stability, rclass
     }
     local pathrun = ("`path'" != "" | "`method'" == "trajectory")
     if `pathrun' & "`factors'" != "" {
-        if "`path'" != "" local tries `"`tries' "covariates_only""'
+        local tries `"`tries' "covariates_only""'
         local tries `"`tries' "path_only""'
     }
     tempname F
@@ -1749,7 +1759,10 @@ program define _pp_stability, rclass
     local nfb 0
     local flabels ""
     foreach t of local tries {
-        if "`t'" == "covariates_only" {
+        if "`t'" == "covariates_only" & "`method'" == "trajectory" {
+            _pp_rebuild, cmd(`"`base'"') drop(factorsonly generate replace nodisplay graph saving) add(`"factorsonly generate(`gen') replace nodisplay"')
+        }
+        else if "`t'" == "covariates_only" {
             _pp_rebuild, cmd(`"`base'"') drop(path pathweight generate replace nodisplay graph saving) add(`"generate(`gen') replace nodisplay"')
         }
         else if "`t'" == "path_only" {

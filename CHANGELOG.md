@@ -41,8 +41,8 @@ through this release.
 - `peerpick spec`, `placebo`, and `stability` count reruns that fail
   (`r(n_failed)`) instead of skipping them silently, keep the call's pruning
   rules, and do not rewrite the ledger. `stability` adds `covariates_only` and
-  `path_only` rows when there is a path, and a `shared` column in
-  `r(dropfactor)`.
+  `path_only` rows when there is a path (`path()`, or `method(trajectory)`
+  with factors), and a `shared` column in `r(dropfactor)`.
 - New stored results: `r(k_asked)`, `r(N_scope)`, `r(N_pruned)`,
   `r(pruned_missing)`, `r(pruned_size)`, `r(pruned_flag)`,
   `r(pruned_outlier)`, `r(pruned_distance)`, `r(N_excluded)`,
@@ -50,6 +50,10 @@ through this release.
   `r(kth_dist)`, `r(median_dist)`, `r(pathweight)`, `r(covariance)`,
   `r(path)`, `r(prune_rules)`, `r(prune_text)`, `r(checks)`,
   `r(checks_text)`, `r(ledger)`, and the matrices `r(status)` and `r(prune)`.
+- Fix: `id()` (with `time()`, in a panel) must now be unique only within the
+  sample `if` and `in` select, so one period of a panel can be used with
+  `if year == 2019`; before, any duplicate anywhere in the data stopped the
+  command with r(459).
 - Fix: the replay subcommands failed with r(111) when the call held a quoted
   argument containing parentheses, such as `saving("a (1).png")`.
 - New tests `test04_v020.do` and `test05_pruning.do`.
