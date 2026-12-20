@@ -50,8 +50,13 @@ program define peerpick, rclass
          PATH(varlist numeric) PATHWeight(real 1) PRUne(string asis) ///
          MINCell(integer 5) LEDger(string asis) noCHECKs FACTORSonly]
 
-    * remember the call so the subcommands can replay it
+    * remember the call so the subcommands can replay it, with a signature
+    * of every variable the call names, so a replay on changed data stops
     global PEERPICK_last `"`cmdline'"'
+    _pp_sigvars `"`cmdline'"'
+    global PEERPICK_sigvars `"`s(vars)'"'
+    _pp_sig `s(vars)'
+    global PEERPICK_sig `"`s(sig)'"'
 
     _pp_core `cmdline'
     if "`display'" == "" _pp_show
@@ -522,18 +527,35 @@ program define _pp_core, rclass
     else          qui replace `generate'_w = 1 / `npeers' if `generate'_peer == 1
     qui replace `generate'_w = . if `generate'_peer != 1
     qui replace `generate'_rank = . if `generate'_peer != 1
+    * r(peers) lists the peers nearest first (by rank; ties and unranked
+    * peers by id); ids that contain a space are each in double quotes
     local peerlist ""
+    tempvar ispeer rk
+    qui gen byte `ispeer' = (`generate'_peer == 1 & `one')
+    qui gen double `rk' = cond(`generate'_rank < ., `generate'_rank, 1e300)
+    gsort -`ispeer' `rk' `id'
+    qui count if `ispeer'
+    local npk = r(N)
+    local spaced 0
     if `idstr' {
-        qui levelsof `id' if `generate'_peer == 1 & `one', local(peerlist)
-        local spaced 0
-        foreach p of local peerlist {
-            if strpos(`"`p'"', " ") local spaced 1
-        }
-        if !`spaced' {
-            qui levelsof `id' if `generate'_peer == 1 & `one', local(peerlist) clean
+        forvalues i = 1/`npk' {
+            if strpos(`id'[`i'], " ") local spaced 1
         }
     }
-    else qui levelsof `id' if `generate'_peer == 1 & `one', local(peerlist) clean
+    forvalues i = 1/`npk' {
+        if `idstr' {
+            local u = `id'[`i']
+            if `spaced' local peerlist `"`peerlist' `"`u'"'"'
+            else local peerlist `"`peerlist' `u'"'
+        }
+        else {
+            local u : di %18.0g `id'[`i']
+            local peerlist `"`peerlist' `=strtrim("`u'")'"'
+        }
+    }
+    local peerlist : list retokenize peerlist
+    sort `ord'
+    drop `ispeer' `rk'
 
     * ---- status of every unit in scope ------------------------------------
     qui replace `generate'_status = 2 if `generate'_peer == 1
@@ -719,6 +741,33 @@ program define _pp_core, rclass
         }
         matrix rownames `B' = `brows'
         matrix colnames `B' = focal peers sample stddiff
+    }
+    if "`method'" == "trajectory" & "`outcome'" != "" {
+        * the outcome at each pre period, as knn shows the path() columns
+        tempname BP
+        local bprows ""
+        local tp0 : word 1 of `pre'
+        local tp1 : word 2 of `pre'
+        qui levelsof `time' if `samp' & inrange(`time', `tp0', `tp1'), local(tlev)
+        foreach tt of local tlev {
+            qui summ `outcome' if `isfocal' & `time' == `tt', meanonly
+            local f = r(mean)
+            qui summ `outcome' [aw = `generate'_w] if `generate'_peer == 1 & `time' == `tt'
+            local pm = r(mean)
+            qui summ `outcome' if `samp' & `time' == `tt'
+            local sd = r(sd)
+            matrix `BP' = nullmat(`BP') \ (`f', `pm', r(mean), cond(`sd' > 0 & `sd' < ., (`pm' - `f') / `sd', .))
+            local rn = substr("`outcome'", 1, 32 - strlen("`tt'")) + "`tt'"
+            local bprows `bprows' `rn'
+        }
+        if "`bprows'" != "" {
+            matrix rownames `BP' = `bprows'
+            matrix colnames `BP' = focal peers sample stddiff
+            if `nb' > 0 matrix `B' = `B' \ `BP'
+            else matrix `B' = `BP'
+            local nb = rowsof(`B')
+            local brows `brows' `bprows'
+        }
     }
 
     * ---- checks on the result ----------------------------------------------
@@ -1481,8 +1530,59 @@ program define _pp_replay, sclass
         di as err "run peerpick first; the subcommands replay the last call"
         exit 301
     }
+    * the data must be the data of that call
+    local sv `"$PEERPICK_sigvars"'
+    local missv ""
+    foreach v of local sv {
+        capture confirm variable `v', exact
+        if _rc local missv `missv' `v'
+    }
+    if "`missv'" != "" {
+        di as err "the variable(s) `missv' of the last peerpick call are no longer in memory;"
+        di as err "load the data again and rerun peerpick before peerpick spec, placebo, or stability"
+        exit 459
+    }
+    _pp_sig `sv'
+    if `"`s(sig)'"' != `"$PEERPICK_sig"' {
+        di as err "the data in memory changed since the last peerpick call (in: `sv');"
+        di as err "rerun peerpick on these data before peerpick spec, placebo, or stability"
+        exit 459
+    }
+    sreturn clear
     * replay with replace and nodisplay, whatever the original call had
     _pp_rebuild, cmd(`"$PEERPICK_last"') drop(replace nodisplay graph saving ledger nochecks) add(replace nodisplay nochecks)
+end
+
+* the variables a command line names: every word that is a variable's exact name
+program define _pp_sigvars, sclass
+    version 16
+    args cmd
+    local words = ustrregexra(`"`cmd'"', "[^A-Za-z0-9_]+", " ")
+    local vars ""
+    foreach w of local words {
+        capture confirm variable `w', exact
+        if !_rc local vars `vars' `w'
+    }
+    local vars : list uniq vars
+    sreturn local vars `"`vars'"'
+end
+
+* an order-free signature of the named variables (sorting does not change it)
+program define _pp_sig, sclass
+    version 16
+    syntax [anything]
+    if "`anything'" == "" {
+        sreturn local sig "none"
+        exit
+    }
+    preserve
+    qui keep `anything'
+    qui sort `anything'
+    qui _datasignature `anything', nonames
+    local sig `"`r(datasignature)'"'
+    restore
+    if `"`sig'"' == "" local sig "unknown"
+    sreturn local sig `"`sig'"'
 end
 
 * strip an option (and its argument) from a command line, then append new ones

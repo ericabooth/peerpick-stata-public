@@ -62,7 +62,8 @@ sort dhand
 keep in 1/8
 levelsof fips5, local(hand) clean
 restore
-assert `"`hand'"' == `"`tpeers'"'
+local tps : list sort tpeers
+assert `"`hand'"' == `"`tps'"'
 list county_name year pov pp_dist pp_rank if inlist(pp_peer, 1, 2) & year == 2019, noobs sep(0)
 
 * A2. growth since 2010 instead of levels, with factors in the balance table

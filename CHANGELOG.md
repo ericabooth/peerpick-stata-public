@@ -34,6 +34,14 @@ through this release.
 - `path(varlist)` and `pathweight(#)` add the pre-period outcome path to the
   `knn` distance; `method(trajectory)` now uses factors in the distance the
   same way (they were only reported before).
+- `r(peers)` lists the peers nearest first (by `pp_rank`; ties and unranked
+  peers by id). Before, it was sorted by id.
+- The subcommands stop with error 459 when a variable the last call names has
+  changed or is gone since that call, instead of replaying on different data.
+  Sorting, new variables, and changes to other variables are fine.
+- `method(trajectory)` lists the outcome at each window period in the balance
+  table, as `knn` lists the `path()` columns. `factorsonly` matches a
+  trajectory call on the factors alone; `stability` uses it.
 - `exclude()` and `dropfactor()` are documented.
 - `caliper()` must be positive; the note gives the nearest candidate's
   distance when the caliper leaves fewer than k.

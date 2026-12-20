@@ -39,7 +39,15 @@ assert r(N) == 1
 assert metro == 1 if pp_peer == 1
 * the peer list in r() matches the flags
 levelsof fips5 if pp_peer == 1, local(p2) clean
-assert `"`p1'"' == `"`p2'"'
+* (r(peers) is nearest first; levelsof sorts by id)
+local p1s : list sort p1
+assert `"`p1s'"' == `"`p2'"'
+* r(peers) follows pp_rank
+forvalues i = 1/10 {
+    local u : word `i' of `p1'
+    summarize pp_rank if fips5 == "`u'", meanonly
+    assert r(mean) == `i'
+}
 * weights sum to one
 summ pp_w if pp_peer == 1
 assert abs(r(sum) - 1) < 1e-9
@@ -221,7 +229,9 @@ assert r(maximb) > 0.01
 peerpick pov lpop hisp, id(fips5) focal(48479) name(county_name) method(list) ///
     peers(48061 48141 48215 48323 48999) outcome(unins) replace
 assert r(k) == 4
-assert `"`r(peers)'"' == "48061 48141 48215 48323"
+local lp `"`r(peers)'"'
+local lps : list sort lp
+assert `"`lps'"' == "48061 48141 48215 48323"
 list county_name pov lpop hisp unins pp_dist if inlist(pp_peer, 1, 2), noobs sep(0)
 
 * ----------------------------------------------------------------------

@@ -210,12 +210,19 @@ assert F[3, 4] == `: word count `inter''
 * ----------------------------------------------------------------------
 peerpick size poor, id(uid) focal("s1") k(3) path(y2015 y2016 y2017 y2018 y2019) pathweight(2) replace nodisplay
 local wide `"`r(peers)'"'
+matrix Bwide = r(balance)
 gen double dwide = pp_dist
 keep uid size poor rural y2015-y2019 dwide
 reshape long y, i(uid) j(year)
 peerpick size poor, id(uid) focal("s1") k(3) method(trajectory) time(year) outcome(y) pre(2015 2019) pathweight(2) replace nodisplay
 assert `"`r(peers)'"' == `"`wide'"'
 assert reldif(pp_dist, dwide) < 1e-9 if pp_status != 1
+* the balance table lists the factors, then the outcome at each pre period,
+* with the same rows and numbers as knn with path() on the wide data
+matrix Btraj = r(balance)
+assert "`: rownames Btraj'" == "size poor y2015 y2016 y2017 y2018 y2019"
+assert "`: rownames Btraj'" == "`: rownames Bwide'"
+assert mreldif(Btraj, Bwide) < 1e-9
 bysort uid (year): assert pp_status == pp_status[1]
 bysort uid (year): assert pp_dist == pp_dist[1]
 * the factors are read at the last pre period
@@ -256,6 +263,32 @@ assert r(n_failed) == 0
 assert r(n_spec) == 10
 peerpick placebo, nodisplay
 assert r(n_failed) >= 0 & r(n_placebo) > 50
+
+* ----------------------------------------------------------------------
+* H. the subcommands replay only on the data of the last call
+* ----------------------------------------------------------------------
+sysuse auto, clear
+peerpick mpg price weight, id(make) focal("Volvo 260") k(3) outcome(rep78) nodisplay
+* sorting, new variables, and changes to variables the call does not name are fine
+sort price
+gen junk = runiform()
+replace length = length + 1
+peerpick stability, nodisplay
+assert r(n_failed) == 0
+* changing a variable the call names stops the replay
+replace mpg = mpg + 1 in 1
+capture noisily peerpick stability, nodisplay
+assert _rc == 459
+replace mpg = mpg - 1 in 1
+peerpick stability, nodisplay
+* so does dropping one
+drop weight
+capture noisily peerpick spec, k(2 3) nodisplay
+assert _rc == 459
+* and loading other data
+sysuse nlsw88, clear
+capture noisily peerpick placebo, nodisplay
+assert _rc == 459
 
 di as res "test04_v020: all checks passed"
 log close

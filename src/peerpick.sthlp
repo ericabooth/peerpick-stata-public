@@ -140,6 +140,7 @@ alone). The dataset has one row per unit, or one row per unit and period when
 {synopt :{opt pre(# #)}}first and last period of the matching window{p_end}
 {synopt :{opt post(# #)}}first and last period to follow after the window ({cmd:synth}); default is the rest of the panel{p_end}
 {synopt :{opt grow:th}}match on change since the first window period rather than levels ({cmd:trajectory}){p_end}
+{synopt :{opt factorso:nly}}{cmd:trajectory} on the factors alone, among units with a complete path{p_end}
 
 {syntab :Outcome and reporting}
 {synopt :{opt out:come(varname)}}the measure being compared; gives the gap, its interval, and the graph{p_end}
@@ -276,7 +277,12 @@ window period, so units that started at different levels but moved together
 are peers. Factors, if given, are read at the last window period and enter
 the distance as in {bf:knn} with {opt path()}: {it:d} = sqrt({it:d_factors}^2 +
 {it:pathweight} {it:d_path}^2). On the same units this gives the same peers as
-{bf:knn} with {opt path()} on wide data.{p_end}
+{bf:knn} with {opt path()} on wide data. The balance table lists the
+factors and then the outcome at each window period (rows such as
+{cmd:pov2010}), as {bf:knn} lists the {opt path()} columns.
+{opt factorsonly} drops the path from the distance and matches on the
+factors alone, among the units with a complete path; {cmd:peerpick stability}
+uses it for its {cmd:covariates_only} row.{p_end}
 
 {pstd}
 {bf:synth} (panel). A synthetic control (Abadie, Diamond, and Hainmueller
@@ -296,8 +302,9 @@ them into the outcome path, or use them in a first-stage pool restriction with
 {dlgtab:Required}
 
 {phang}
-{opt id(varname)} identifies the unit. It must be unique across rows, or across
-rows within {opt time()} in a panel.
+{opt id(varname)} identifies the unit. It must be unique across the rows
+{ifin} selects, or across rows within {opt time()} in a panel, so one period
+of a panel can be used with {cmd:if year == 2019}.
 
 {phang}
 {opt focal(value)} names the focal unit: an {it:id} value (string or numeric), or,
@@ -770,8 +777,11 @@ you built for a reason you can state.{p_end}
 
 {pstd}
 The replay subcommands rebuild the last call from its text, so they need the
-original dataset in memory and the generated variables present (they are
-overwritten and restored).{p_end}
+original dataset in memory. {cmd:peerpick} records a signature of every
+variable the call names; if one of them has changed or is gone, the
+subcommands stop with error 459 and ask you to rerun {cmd:peerpick}. Sorting
+the data, adding variables, or changing variables the call does not name is
+fine. The generated variables are overwritten and restored.{p_end}
 
 
 {marker results}{...}
@@ -808,7 +818,7 @@ overwritten and restored).{p_end}
 {synopt :{cmd:r(donors)}}, {cmd:r(rmspe_pre)}, {cmd:r(rmspe_post)}, {cmd:r(gap_post)}: donors with positive weight, fit over the window, fit after it, mean post-period gap ({cmd:synth}){p_end}
 
 {p2col 5 20 24 2: Macros}{p_end}
-{synopt :{cmd:r(peers)}}ids of the comparison units; when a string {it:id} contains spaces, each id is in double quotes so the list can be read with {cmd:foreach} or passed to {opt peers()}{p_end}
+{synopt :{cmd:r(peers)}}ids of the comparison units, nearest first (by {cmd:pp_rank}; ties and unranked peers by id); when a string {it:id} contains spaces, each id is in double quotes so the list can be read with {cmd:foreach} or passed to {opt peers()}{p_end}
 {synopt :{cmd:r(focal)}}id of the focal unit{p_end}
 {synopt :{cmd:r(method)}}, {cmd:r(distance)}, {cmd:r(factors)}, {cmd:r(strata)}, {cmd:r(id)}, {cmd:r(outcome)}, {cmd:r(generate)}{p_end}
 {synopt :{cmd:r(note)}}a one-line note on the method's result{p_end}
@@ -849,10 +859,11 @@ and the comparison group is a donor pool for a before/after design, use
 {cmd:peermatch} (same author): it picks policy twins by Mahalanobis distance
 within strata and a caliper, matches on the outcome's pre-policy path, prints
 balance and a stability check, and writes the shortlist as a ledger file.
-Since version 0.3.0 {cmd:peermatch} runs through {cmd:peerpick} and keeps its
-own syntax and results; {cmd:peerpick} with {opt path()} or
-{cmd:method(trajectory)} does the same with the pruning, status, and checks
-described here.
+Since version 0.3.0 {cmd:peermatch} runs through {cmd:peerpick}, keeps its
+own syntax and results for existing do-files, and prints the equivalent
+{cmd:peerpick} call; new work should use {cmd:peerpick} with {opt path()} or
+{cmd:method(trajectory)}, which adds the pruning, status, and checks described
+here.
 Hand its twins to {cmd:synth}, {cmd:scpi}, or {cmd:sdid} for weights and
 intervals, or to {cmd:didregress}, {cmd:csdid}, or {cmd:did_multiplegt} for
 difference-in-differences.  {cmd:peerpick} is for the benchmarking question,
