@@ -1,4 +1,4 @@
-* test04_v020.do -- what 0.2.0 added: covariance(), path() and pathweight(),
+* peerpick_test04_v020.do -- what 0.2.0 added: covariance(), path() and pathweight(),
 * trajectory with factors, support, constant and collinear factors, shortfall,
 * stability with a path, and the subcommands' skip counts.  Every distance is
 * checked against a hand computation.
@@ -13,7 +13,7 @@ local data "`c(pwd)'/../data"
 capture confirm file "`data'/tx_counties.dta"
 if _rc local data "`c(pwd)'"
 capture log close
-log using test04_v020.log, replace text
+log using peerpick_test04_v020.log, replace text
 which peerpick
 
 * ----------------------------------------------------------------------

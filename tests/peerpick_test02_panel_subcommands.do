@@ -1,4 +1,4 @@
-* test02_panel_subcommands.do -- trajectory, synth, and the replay subcommands
+* peerpick_test02_panel_subcommands.do -- trajectory, synth, and the replay subcommands
 * on real panels: SAIPE county poverty 2005-2023 and FRED state series 2000-2024
 version 16
 clear all
@@ -12,7 +12,7 @@ local data "`c(pwd)'/../data"
 capture confirm file "`data'/tx_counties.dta"
 if _rc local data "`c(pwd)'"
 capture log close
-log using test02_panel_subcommands.log, replace text
+log using peerpick_test02_panel_subcommands.log, replace text
 
 * ----------------------------------------------------------------------
 * A. trajectory distance on the county poverty panel

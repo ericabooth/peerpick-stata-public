@@ -1,4 +1,4 @@
-* test05_pruning.do -- the pruning rules, the status variable, the counts in
+* peerpick_test05_pruning.do -- the pruning rules, the status variable, the counts in
 * r(), the checks, and the ledger file.  Each count is checked against a
 * count made by hand.
 * Run from the tests/ folder (or the folder -net get peerpick- filled).
@@ -12,7 +12,7 @@ local data "`c(pwd)'/../data"
 capture confirm file "`data'/tx_counties.dta"
 if _rc local data "`c(pwd)'"
 capture log close
-log using test05_pruning.log, replace text
+log using peerpick_test05_pruning.log, replace text
 which peerpick
 tempfile scratchdir
 local L "`c(tmpdir)'/pp_test05_`c(current_time)'"

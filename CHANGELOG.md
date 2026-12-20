@@ -19,6 +19,9 @@ through this release.
   draws `uniform()`, so every call used to change what `set seed` gives
   later). The default check runs only up to 5,000 units in scope; above that a
   `check:` line says it was skipped, and `prune(outliers)` runs it at any size.
+- Test files now carry the package prefix (`peerpick_test01_methods.do` ...
+  `peerpick_runall.do`), because SSC stores every package's files in shared
+  folders by first letter.
 - `r(prune_note)`: a one-line summary of the pruning counts for a graph note
   or dashboard label; the `graph` option adds it to its note, titles the graph
   with the focal unit's name, and puts the legend below the plot.

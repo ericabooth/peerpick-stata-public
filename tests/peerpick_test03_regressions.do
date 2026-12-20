@@ -1,4 +1,4 @@
-* test03_regressions.do -- checks for the bugs fixed in 0.1.1 and 0.1.2
+* peerpick_test03_regressions.do -- checks for the bugs fixed in 0.1.1 and 0.1.2
 * Run from the tests/ folder (or the folder -net get peerpick- filled).
 * Stops at the first failing assert.
 version 16
@@ -13,7 +13,7 @@ local data "`c(pwd)'/../data"
 capture confirm file "`data'/tx_counties.dta"
 if _rc local data "`c(pwd)'"
 capture log close
-log using test03_regressions.log, replace text
+log using peerpick_test03_regressions.log, replace text
 
 * ----------------------------------------------------------------------
 * A. the graph option keeps r()

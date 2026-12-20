@@ -40,10 +40,10 @@ f data/tx_counties.dta
 f data/tx_county_panel.dta
 f data/us_states.dta
 f examples/peerpick_examples.do
-f tests/test01_methods.do
-f tests/test02_panel_subcommands.do
-f tests/test03_regressions.do
-f tests/test04_v020.do
-f tests/test05_pruning.do
-f tests/runall.do
+f tests/peerpick_test01_methods.do
+f tests/peerpick_test02_panel_subcommands.do
+f tests/peerpick_test03_regressions.do
+f tests/peerpick_test04_v020.do
+f tests/peerpick_test05_pruning.do
+f tests/peerpick_runall.do
 f simulator/peer_simulator.html

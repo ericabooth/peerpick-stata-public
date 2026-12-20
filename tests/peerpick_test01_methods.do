@@ -1,4 +1,4 @@
-* test01_methods.do -- every peerpick method on real data, with checks
+* peerpick_test01_methods.do -- every peerpick method on real data, with checks
 * Run from the tests/ folder (or the folder -net get peerpick- filled).
 * Stops at the first failing assert.
 version 16
@@ -13,7 +13,7 @@ local data "`c(pwd)'/../data"
 capture confirm file "`data'/tx_counties.dta"
 if _rc local data "`c(pwd)'"
 capture log close
-log using test01_methods.log, replace text
+log using peerpick_test01_methods.log, replace text
 
 * ----------------------------------------------------------------------
 * A. nearest neighbours on the county cross-section
