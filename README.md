@@ -21,7 +21,7 @@ peerpick: knn comparison group for 48479 (fips5)
   pool: 85 candidate(s); selected: 10
   units: 254 units in scope; 1 pruned for missing values (unins 1); 167 outside the focal unit's stratum; 75 candidate(s) not picked; 10 peer(s)
   support: peer 10 is at distance  2.389; the median candidate is at  3.725
-  check: 6 candidate(s) are multivariate outliers on the factors (Hadi test, p = .05); kept: add prune(outliers) to drop them
+  check: 6 unit(s) in the sample are multivariate outliers on the factors (Hadi test, p = .05); kept: add prune(outliers) to drop them
   check: the focal unit lies outside every candidate's range on: hisp (any comparison on these extrapolates)
 
   balance on the factors (std diff = (peer mean - focal) / sample SD)
