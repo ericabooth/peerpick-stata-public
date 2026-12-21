@@ -33,7 +33,7 @@ d
 d Author: Eric A. Booth, Sr Researcher, Texas 2036
 d Support: email eric.a.booth@gmail.com
 d
-d Distribution-Date: 20261220
+d Distribution-Date: 20261221
 f src/peerpick.ado
 f src/peerpick.sthlp
 f data/tx_counties.dta

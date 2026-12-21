@@ -972,6 +972,18 @@ multivariate data using Stata (and Mata). {it:Stata Journal} 10: 331-338.
 {browse "https://doi.org/10.1177/1536867X1001000302":doi:10.1177/1536867X1001000302}{p_end}
 
 
+{title:Companion book}
+
+{pstd}
+{cmd:peerpick} is used in Chapter 8 and Appendix E of:
+
+{phang}
+Booth, E. A., and E. Teas.  January 2027.
+{it:Applied Program Evaluation Using Stata: A Practical Workflow from Data to}
+{it:Deliverables}.  Austin, TX: Applied Evidence Press.
+{browse "https://ericabooth.github.io/applied-evaluation-stata/"}{p_end}
+
+
 {marker author}{...}
 {title:Author}
 
