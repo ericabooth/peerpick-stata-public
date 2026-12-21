@@ -13,4 +13,5 @@ do peerpick_test02_panel_subcommands.do
 do peerpick_test03_regressions.do
 do peerpick_test04_v020.do
 do peerpick_test05_pruning.do
+do peerpick_test06_v021.do
 di as res "peerpick: every test passed"

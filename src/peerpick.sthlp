@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 0.2.0  20dec2026  Eric A. Booth, Sr Researcher, Texas 2036}{...}
+{* *! version 0.2.1  21dec2026  Eric A. Booth, Sr Researcher, Texas 2036}{...}
 {vieweralsosee "[R] regress" "help regress"}{...}
 {vieweralsosee "[R] logit" "help logit"}{...}
 {vieweralsosee "[MV] cluster kmeans" "help cluster kmeans"}{...}
@@ -34,7 +34,7 @@
 {pstd}
 Ten Texas counties most like Webb County on poverty, population, and share
 Hispanic, drawn from counties of the same metro status, with the uninsured rate
-(percent of adults 18 to 64 without health insurance, PLACES 2023 release)
+(percent of adults 18 to 64 without health insurance, CDC PLACES 2025 release)
 compared:{p_end}
 
 {phang2}{cmd:. use tx_counties, clear}{p_end}
@@ -117,7 +117,7 @@ alone). The dataset has one row per unit, or one row per unit and period when
 {synopt :{opt dist:ance(name)}}{cmd:mahalanobis} (default) or {cmd:euclidean} on standardized factors{p_end}
 {synopt :{opt w:eights(numlist)}}one weight per factor for the Euclidean distance{p_end}
 {synopt :{opt str:ata(varlist)}}candidates must match the focal unit exactly on these{p_end}
-{synopt :{opt cal:iper(#)}}drop candidates farther than this (distance units){p_end}
+{synopt :{opt cal:iper(#)}}drop candidates farther than this, in the method's distance units; for the methods that keep the {it:k} nearest{p_end}
 {synopt :{opt cov:ariance(name)}}{cmd:sample} (default) or {cmd:pool}: where the Mahalanobis covariance and the Euclidean SDs are computed{p_end}
 {synopt :{opt path(varlist)}}pre-period outcome columns (wide data) whose path enters the {cmd:knn} distance{p_end}
 {synopt :{opt pathw:eight(#)}}weight on the path part of the distance; default {cmd:pathweight(1)}{p_end}
@@ -133,7 +133,7 @@ alone). The dataset has one row per unit, or one row per unit and period when
 {synopt :{opt excl:ude(list)}}ids that may not be peers{p_end}
 {synopt :{opt dropf:actor(varlist)}}remove these from the factors (used by {cmd:peerpick stability}){p_end}
 {synopt :{opt led:ger(filename[, replace])}}write one row per unit with its status and reason ({cmd:.dta} or {cmd:.csv}){p_end}
-{synopt :{opt nochecks}}skip the default outlier test and the check lines{p_end}
+{synopt :{opt nochecks}}skip the default outlier test and the {cmd:sparse} check{p_end}
 
 {syntab :Panel methods}
 {synopt :{opt ti:me(varname)}}period variable; marks the data as a panel{p_end}
@@ -240,7 +240,7 @@ are not, do?". The category can be anything recorded as 0/1: border counties,
 charter schools, firms that export, cities with a transit system.{p_end}
 
 {pstd}
-{bf:predicted}. Regress {opt outcome()} on the factors over the pool; the
+{bf:predicted}. Regress {opt outcome()} on the factors over the sample; the
 comparison units are the {it:k} whose fitted values are nearest the focal
 unit's fitted value. These are units with the same expected outcome, whatever
 mix of factors produces it. The residuals (the focal unit's and the peers' mean)
@@ -324,8 +324,10 @@ factors. Default 10.
 
 {phang}
 {opt distance(name)} is {cmd:mahalanobis} (default) or {cmd:euclidean}. The
-Mahalanobis distance needs more candidates than factors; with fewer it falls
-back to the standardized Euclidean distance.  The fallback is reported:
+Mahalanobis distance needs at least two more units than factors among the units
+that set the scale (see {opt covariance()}): the whole sample by default, or the
+candidates and the focal unit with {cmd:covariance(pool)}. With fewer it falls
+back to the standardized Euclidean distance. The fallback is reported:
 {cmd:r(distance)} then contains {cmd:euclidean} and {cmd:r(note)} (shown in the
 output) gives the reason.
 
@@ -343,8 +345,10 @@ values on these variables. String and numeric variables are allowed.
 and pruning, including units outside the focal unit's stratum, so the
 distance scale is the same for every focal unit and does not shrink when a
 stratum is small. {cmd:pool} uses only the candidates in the focal unit's
-stratum plus the focal unit, which is what {cmd:peerpick} 0.1.x did. Without
-{opt strata()} the two are the same.
+stratum (and, for {cmd:cem}, in its cell) plus the focal unit, which is what
+{cmd:peerpick} 0.1.x did. Without {opt strata()} the two are the same for
+every method except {cmd:cem} and {cmd:list} (where {cmd:pool} uses the listed
+units and the focal unit).
 
 {phang}
 {opt path(varlist)} names wide pre-period outcome columns (for example
@@ -358,7 +362,13 @@ with no factors matches on the path alone.
 given status 9 (pruned: distance) even if fewer than {it:k} remain, and the
 note names the nearest candidate's distance so you can see how far the
 caliper would have to move. In Mahalanobis units a caliper of 2 or 3 is loose; in
-standardized Euclidean units it scales with the number of factors.
+standardized Euclidean units it scales with the number of factors. {opt caliper()}
+works in every method that keeps the {it:k} nearest, on that method's own
+distance: {cmd:knn}, {cmd:cem}, and {cmd:typology} (with factors) on the factor
+distance, {cmd:trajectory} on the path (and factor) distance, {cmd:pscore} on the
+logit index in SD units, and {cmd:predicted} in units of the outcome. The other
+methods ({cmd:cluster}, {cmd:entropy}, {cmd:list}, {cmd:synth}) stop with error 198.
+Before version 0.2.1 {opt caliper()} was ignored except in {cmd:knn} and {cmd:pscore}.
 
 {phang}
 {opt bins(#)} sets the quantile bins per factor for {cmd:cem}. Default 4.
@@ -416,8 +426,8 @@ file without {cmd:replace} stops it with error 602.
 
 {phang}
 {opt nochecks} skips the default outlier test (it still runs under
-{cmd:prune(outliers)}) and suppresses the check lines. The counts are still
-computed.
+{cmd:prune(outliers)}) and the {cmd:sparse} check. The other checks are still
+reported.
 
 {dlgtab:Panel methods}
 
@@ -445,8 +455,8 @@ The default is every period after the window.
 {opt outcome(varname)} is the measure compared. With it, {cmd:peerpick} reports the
 focal value, the weighted peer mean, the gap, and a t-based interval using the
 effective number of comparison units. In a panel the gap is reported at the
-last window period, and {cmd:synth} adds the post-period mean gap. The
-subcommands need it.
+last window period, and {cmd:synth} adds the post-period mean gap.
+{cmd:peerpick spec} and {cmd:peerpick placebo} need it.
 
 {phang}
 {opt name(varname)} is a string label used in listings and in finding the focal
@@ -539,8 +549,8 @@ table or a flow chart.{p_end}
 {pstd}
 {bf:Always applied.} Units with a missing value on a variable the call uses
 are dropped, and the count is given by variable. If the focal unit has a
-missing value, {cmd:peerpick} stops with error 416 rather than picking peers
-for a unit it cannot describe. Rules from the literature on reporting
+missing value, {cmd:peerpick} stops with error 416 (error 2000 when its outcome
+path is incomplete) rather than picking peers for a unit it cannot describe. Rules from the literature on reporting
 attrition ask for exactly this: the number lost at each step and the reason
 (von Elm et al. 2007).{p_end}
 
@@ -552,7 +562,8 @@ defensible step (Crump et al. 2009), as is restricting a donor pool to units
 similar to the focal unit and removing units with shocks of their own
 (Abadie 2021); {cmd:size()} and {cmd:flag()} are those two steps.
 {cmd:outliers} uses a multivariate outlier test on the factors, computed in
-Mata. With 5,000 or fewer units in scope it is Hadi's (1992, 1994) test with
+Mata. With 5,000 or fewer units left after missing values and the {cmd:size()}
+and {cmd:flag()} rules, it is Hadi's (1992, 1994) test with
 the algorithm of {helpb hadimvo}: the same flags and distances. Hadi's test
 grows with the square of the number of units, so above 5,000 it is BACON
 (Billor, Hadi, and Velleman 2000), which reaches its clean subset in a few
@@ -571,8 +582,9 @@ random-number stream ({helpb hadimvo} itself does).{p_end}
 {bf:Checks} (reported, never applied). Each check that fires adds a keyword to
 {cmd:r(checks)} and a sentence to {cmd:r(checks_text)} (sentences are
 separated by " || "), and prints a {bf:check:} line:{p_end}
-{phang2}{cmd:outliers}: candidates that the outlier test flags at .05 are
-counted ({cmd:r(n_outliers)}) and marked in the ledger but kept;
+{phang2}{cmd:outliers}: units other than the focal unit that the outlier test
+flags at .05, in or outside the focal unit's stratum, are counted
+({cmd:r(n_outliers)}) and marked in the ledger but kept;
 {cmd:focal_outlier} when the focal unit itself is flagged.{p_end}
 {phang2}{cmd:range}: the focal unit is outside every candidate's range on a
 factor, so any comparison on it extrapolates (King and Zeng 2006).{p_end}
@@ -589,6 +601,8 @@ units for the factors), and the standardized Euclidean distance was used.{p_end}
 {phang2}{cmd:weights}: for {cmd:entropy} and {cmd:synth} with 4 or more peers,
 the effective number of peers is below half their count or one weight exceeds
 .25.{p_end}
+{phang2}{cmd:weights_unused}: {opt weights()} was given, but the call does not use the
+standardized Euclidean distance on the factors, so it had no effect.{p_end}
 {phang2}{cmd:noconverge}: entropy balancing did not converge (Hainmueller 2012),
 which usually means the focal unit is outside the pool's convex hull.{p_end}
 {phang2}{cmd:outlier_skipped}: the outlier test did not run, because there are
@@ -624,8 +638,9 @@ data:{p_end}
 
 {pstd}
 The three subcommands replay the last {cmd:peerpick} call with one thing varied
-at a time. They need {opt outcome()} in that call, and they leave the original
-run's variables in place when they finish. They keep the call's pruning rules
+at a time, and they leave the original run's variables in place when they
+finish. {cmd:spec} and {cmd:placebo} need {opt outcome()} in that call; without
+it {cmd:stability} reports the overlap only. They keep the call's pruning rules
 but do not write its ledger again. A rerun that fails (for example, because a
 dropped factor leaves nothing to match on) is skipped and counted in
 {cmd:r(n_failed)}.{p_end}
@@ -666,7 +681,8 @@ on the factors alone ({cmd:covariates_only}) and on the path alone
 
 {pstd}
 The datasets below ship with the package ({cmd:net get peerpick}): Texas
-counties from the ACS 2019-23 five-year estimates, PLACES 2023, and the 2023
+counties from the ACS 2019-23 five-year estimates, the PLACES 2025 release
+(2023 survey data), and the 2023
 rural-urban continuum codes; a Texas county poverty panel from SAIPE
 2005-2023; and a state panel of unemployment, income, and population from
 FRED, 2000-2024.{p_end}
@@ -819,7 +835,7 @@ fine. The generated variables are overwritten and restored.{p_end}
 {synopt :{cmd:r(N_pruned)}}units pruned for any reason (codes 5 to 9){p_end}
 {synopt :{cmd:r(pruned_missing)}}, {cmd:r(pruned_size)}, {cmd:r(pruned_flag)}, {cmd:r(pruned_outlier)}, {cmd:r(pruned_distance)}: units pruned by each rule{p_end}
 {synopt :{cmd:r(N_excluded)}}, {cmd:r(N_stratum)}, {cmd:r(N_cell)}, {cmd:r(N_notpicked)}: units with codes 10, 4, 11, 3{p_end}
-{synopt :{cmd:r(n_outliers)}}candidates flagged as outliers but kept{p_end}
+{synopt :{cmd:r(n_outliers)}}units other than the focal unit flagged as outliers, dropped or not{p_end}
 {synopt :{cmd:r(kth_dist)}}, {cmd:r(median_dist)}: distance of the farthest peer and of the median candidate{p_end}
 {synopt :{cmd:r(pathweight)}}the {opt pathweight()} used{p_end}
 {synopt :{cmd:r(ess)}}effective number of comparison units, (sum w)^2 / sum w^2{p_end}
@@ -840,6 +856,7 @@ fine. The generated variables are overwritten and restored.{p_end}
 {p2col 5 20 24 2: Macros}{p_end}
 {synopt :{cmd:r(peers)}}ids of the comparison units, nearest first (by {cmd:pp_rank}; ties and unranked peers by id); when a string {it:id} contains spaces, each id is in double quotes so the list can be read with {cmd:foreach} or passed to {opt peers()}{p_end}
 {synopt :{cmd:r(focal)}}id of the focal unit{p_end}
+{synopt :{cmd:r(name)}}the {opt name()} variable{p_end}
 {synopt :{cmd:r(method)}}, {cmd:r(distance)}, {cmd:r(factors)}, {cmd:r(strata)}, {cmd:r(id)}, {cmd:r(outcome)}, {cmd:r(generate)}{p_end}
 {synopt :{cmd:r(note)}}a one-line note on the method's result{p_end}
 {synopt :{cmd:r(covariance)}}, {cmd:r(path)}: the {opt covariance()} and {opt path()} used{p_end}
@@ -876,21 +893,16 @@ shared; one row per dropped factor, plus {cmd:covariates_only} and
 {title:Related commands}
 
 {pstd}
-{bf:One treated unit and a policy to evaluate.}  When the unit was treated
-and the comparison group is a donor pool for a before/after design, use
-{cmd:peermatch} (same author): it picks policy twins by Mahalanobis distance
-within strata and a caliper, matches on the outcome's pre-policy path, prints
-balance and a stability check, and writes the shortlist as a ledger file.
-Since version 0.3.0 {cmd:peermatch} runs through {cmd:peerpick}, keeps its
-own syntax and results for existing do-files, and prints the equivalent
-{cmd:peerpick} call; new work should use {cmd:peerpick} with {opt path()} or
-{cmd:method(trajectory)}, which adds the pruning, status, and checks described
-here.
-Hand its twins to {cmd:synth}, {cmd:scpi}, or {cmd:sdid} for weights and
-intervals, or to {cmd:didregress}, {cmd:csdid}, or {cmd:did_multiplegt} for
-difference-in-differences.  {cmd:peerpick} is for the benchmarking question,
-where nothing was treated and the point is where a unit stands among its
-peers and how much that depends on the choice of peers.{p_end}
+{bf:One treated unit and a policy to evaluate.}  To find a donor pool of similar
+units ("policy twins") for a before/after design, use {opt strata()} and
+{opt caliper()} to limit the candidates, {opt path()} or
+{cmd:method(trajectory)} to match on the outcome before the policy, and
+{opt ledger()} to save the list.  Then give the peers to {cmd:synth},
+{cmd:scpi}, or {cmd:sdid} for weights and intervals, or to {cmd:didregress},
+{cmd:csdid}, or {cmd:did_multiplegt} for difference-in-differences.
+{cmd:peerpick} picks and checks the group; it does not estimate the policy's
+effect.  {cmd:peermatch} (same author) is kept so that older do-files still run.
+Since version 0.3.0 it calls {cmd:peerpick} and prints the equivalent call.
 
 {pstd}
 {bf:Many treated units, with estimation.}  Official {cmd:teffects nnmatch}

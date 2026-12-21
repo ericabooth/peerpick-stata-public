@@ -14,7 +14,7 @@ from pathlib import Path
 
 SIM = Path(__file__).resolve().parent
 
-# ---- real county data (ACS 2019-23, PLACES 2023 release, RUCC 2023) ---------
+# ---- real county data (ACS 2019-23, PLACES 2025 release, RUCC 2023) ---------
 rows = []
 with open(SIM / "county_data.csv", newline="") as f:
     for r in csv.DictReader(f):

@@ -183,7 +183,7 @@ table.cells th { font-weight:600; color:var(--navy); font-size:12px; padding:4px
     </div>
     <div class="panel notes" id="notes"></div>
   </div>
-  <div class="footer">Companion to the peerpick Stata package (github.com/ericabooth/peerpick-stata-public). County data: American Community Survey (ACS) 2019–23, CDC PLACES 2023, USDA rural-urban continuum codes (RUCC) 2023, pulled 2026-10-19. Other units are simulated with a fixed seed. Self-contained; runs offline.</div>
+  <div class="footer">Companion to the peerpick Stata package (github.com/ericabooth/peerpick-stata-public). County data: American Community Survey (ACS) 2019–23, CDC PLACES 2025 release (2023 data), USDA rural-urban continuum codes (RUCC) 2023, pulled 2026-10-19. Other units are simulated with a fixed seed. Self-contained; runs offline.</div>
 </div>
 <div class="tip" id="tip"></div>
 
@@ -577,7 +577,7 @@ function renderPins(){ $("pins").style.display=S.pins.length?'block':'none'; if(
 function renderSim(light){
   if(!light){ $("controls").innerHTML=ctlHTML(); wireControls(); }
   const u=UNITS[S.unit];
-  $("dataNote").textContent = u.real?"Real data":"Simulated data"; $("dataNote").title = u.real?"ACS 2019–23, CDC PLACES 2023, USDA RUCC 2023":"Simulated with a fixed seed";
+  $("dataNote").textContent = u.real?"Real data":"Simulated data"; $("dataNote").title = u.real?"ACS 2019–23, CDC PLACES 2025 release (2023 data), USDA RUCC 2023":"Simulated with a fixed seed";
   let out; try { out = VIEWS[S.method](); } catch(err){ out={charts:[`<div class="chart wide"><h3>Could not compute</h3><p class="muted">${esc(err.message)}. Try fewer factors or a different focal unit.</p></div>`], notes:[], pin:null}; console.error(err); }
   LAST=out;
   $("charts").innerHTML=out.charts.join("");

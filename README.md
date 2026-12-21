@@ -71,8 +71,8 @@ peerpick pov lpop hisp medage pct65 bach unemp, id(fips5) focal(48479) ///
 | `prune(size(var #))` | off | drops units with `var` below `#` (the unit mean, in a panel) |
 | `prune(flag(var))` | off | drops units where `var` is nonzero: own policy change, known data problem |
 | `prune(outliers[(p)])` | flagged, kept | multivariate outlier test on the factors, in Mata: Hadi's test (the `hadimvo` algorithm, same results) up to 5,000 units, BACON above that; drops the flagged units when asked |
-| `caliper(#)` | off | candidates beyond the distance get their own status, and the note gives the nearest candidate's distance |
-| checks | on | `range`, `support`, `shortfall`, `sparse` (`mincell()`), `collinear`, `fallback`, `weights`, `noconverge`, `focal_outlier`: reported, never applied |
+| `caliper(#)` | off | candidates beyond the distance get their own status, and the note gives the nearest candidate's distance; works in every method that keeps the k nearest, on that method's distance |
+| checks | on | `range`, `support`, `shortfall`, `sparse` (`mincell()`), `outliers`, `focal_outlier`, `outlier_skipped`, `focal_size`, `focal_flag`, `collinear`, `fallback`, `weights`, `weights_unused`, `noconverge`: reported, never applied |
 
 The focal unit is never pruned; when it meets a rule, a check line says so. `pp_status` holds codes 1 to 11 with a value label; `r(status)` (11 x 1) and `r(prune)` (5 x 1) hold the counts with row names; `r(prune_text)` is the `units:` line; `r(checks)` and `r(checks_text)` hold the checks. The ledger has one row per unit: id, name, status code and text, reason, rank, distance, weight, outlier flag and outlier-test distance, the factors, and the settings of the call.
 
@@ -94,7 +94,7 @@ help peerpick
 
 | `method()` | Group | Needs |
 |---|---|---|
-| `knn` (default) | the k nearest on the factors; Mahalanobis or standardized Euclidean, optional strata and caliper | factors |
+| `knn` (default) | the k nearest on the factors, the outcome path, or both; Mahalanobis or standardized Euclidean, optional strata and caliper | factors, `path()`, or both |
 | `cem` | the focal unit's cell after cutting each factor into quantile bins, then the k nearest inside it (with strata and no factors, the whole stratum) | factors or strata |
 | `typology` | every unit in the focal unit's stratum | `strata()` |
 | `pscore` | the k units in group 0 nearest the focal unit on a propensity score (the fitted probability of group membership from a logit) | factors, `group()` |
@@ -121,8 +121,8 @@ $\mathbf{S}$ over the candidates and the focal unit only, as 0.1.x did:
 
 $$d_j = \sqrt{(\mathbf{x}_j - \mathbf{x}_f)^{\top} \mathbf{S}^{-1} (\mathbf{x}_j - \mathbf{x}_f)}$$
 
-With `distance(euclidean)`, or when there are no more candidates than
-factors, each factor $m$ is divided by its standard deviation $\sigma_m$
+With `distance(euclidean)`, or when the units that set $\mathbf{S}$ do not
+outnumber the factors by at least two, each factor $m$ is divided by its standard deviation $\sigma_m$
 over the same units, and `weights()` gives the factor
 weights $v_m$ (all 1 by default):
 
@@ -155,8 +155,9 @@ The checks use three more quantities:
 - `peerpick spec` and `peerpick stability` report the overlap of a group
   $A$ with the base group $B$ as the Jaccard index $|A \cap B| / |A \cup B|$,
   which is 1 for the same list and 0 for no shared units.
-- `peerpick placebo` makes each of the $N$ units in the pool the focal unit
-  in turn and reports
+- `peerpick placebo` makes each unit in the sample the focal unit in turn.
+  With $N$ the number of units that find a comparison group (the others are
+  skipped and counted in `r(n_failed)`), it reports
   $r(\text{share\_ge}) = \frac{1}{N} \sum_i \mathbf{1}\{|G_i| \ge |G_f|\}$,
   the share of gaps at least as large as the focal unit's in absolute value,
   counting the focal unit itself.
@@ -169,12 +170,12 @@ The checks use three more quantities:
 ## Outlier tests
 
 `prune(outliers[(p)])` and the default `outliers` check use a multivariate
-outlier test on the $k$ factors (and path columns) of the $N$ units in scope,
-at level $p$ (default .05). Both tests run in Mata and leave the
+outlier test on the $k$ factors (and path columns) of the $N$ units left after
+missing values and the size and flag rules, at level $p$ (default .05). Both tests run in Mata and leave the
 random-number state alone. Which one ran is in `r(outlier_test)`, the
 `check:` and `units:` lines, and the ledger.
 
-| Units in scope | Test | Matches |
+| Units tested | Test | Matches |
 |---|---|---|
 | 5,000 or fewer | Hadi (1992, 1994) | Stata's `hadimvo` 1.3.1: same flags and distances |
 | more than 5,000 | BACON (Billor, Hadi, and Velleman 2000) | `mvBACON` in the R package robustX 1.2.8, `init.sel = "dUniMedian"`: same flags |
@@ -258,7 +259,7 @@ The page is one file, `simulator/peer_simulator.html`, with the fonts, the data,
 
 Three real datasets ship with the package so the examples and the tests run as written:
 
-- `tx_counties.dta`: 254 Texas counties. Uninsured adults 18-64 from CDC PLACES (2023 release), poverty, population, share Hispanic, median age, share 65+, bachelor's share, and unemployment from the ACS 2019-23 five-year estimates, and the 2023 USDA rural-urban continuum code with metro and border flags.
+- `tx_counties.dta`: 254 Texas counties. Uninsured adults 18-64 from CDC PLACES (2025 release, 2023 data), poverty, population, share Hispanic, median age, share 65+, bachelor's share, and unemployment from the ACS 2019-23 five-year estimates, and the 2023 USDA rural-urban continuum code with metro and border flags.
 - `tx_county_panel.dta`: the SAIPE poverty rate and median household income for Texas counties, 2005-2023.
 - `us_states.dta`: annual unemployment (BLS), per capita personal income (BEA), and population (Census) for the 50 states and DC, 2000-2024, via FRED.
 
@@ -266,7 +267,7 @@ Three real datasets ship with the package so the examples and the tests run as w
 
 ## Related commands
 
-- **One treated unit and a policy to evaluate:** [`peermatch`](https://github.com/ericabooth/peermatch-stata-public) (same author) picks policy twins within strata and a caliper, matches on the outcome's pre-policy path, prints balance and a stability check, and writes the shortlist as a ledger file. Since `peermatch` 0.3.0 it runs through `peerpick`, with its own syntax and results kept; `peerpick` with `path()` or `method(trajectory)` does the same job. Hand its twins to `synth`, `scpi`, or `sdid` for weights and intervals, or to `didregress`, `csdid`, or `did_multiplegt` for difference-in-differences. `peerpick` is for the benchmarking question, where nothing was treated.
+- **One treated unit and a policy to evaluate:** to find a donor pool of similar units ("policy twins") for a before/after design, use `strata()` and `caliper()` to limit the candidates, `path()` or `method(trajectory)` to match on the outcome before the policy, and `ledger()` to save the list. Then give the peers to `synth`, `scpi`, or `sdid` for weights and intervals, or to `didregress`, `csdid`, or `did_multiplegt` for difference-in-differences. `peerpick` picks and checks the group; it does not estimate the policy's effect. [`peermatch`](https://github.com/ericabooth/peermatch-stata-public) is kept so that older do-files still run. Since version 0.3.0 it calls `peerpick` and prints the equivalent call.
 - **Many treated units, with estimation:** official `teffects nnmatch` and `teffects psmatch`, `psmatch2`, and `kmatch`, with `tebalance` or `pstest` for balance. `cem` and `ebalance` are the full versions of the coarsened-cell and entropy methods offered here for one focal unit.
 
 ## Tests
@@ -276,7 +277,7 @@ cd tests
 do peerpick_runall.do
 ```
 
-`peerpick_test01_methods.do` runs every method on the county cross-section and checks the results against hand computations (distances, fitted values, cell membership, weight sums, convex-hull behaviour of the entropy weights, error codes). `peerpick_test02_panel_subcommands.do` does the same for the two panel methods (the trajectory distance by hand, the synthetic-control fit against equal weights and the best single donor) and for the three subcommands. `peerpick_test03_regressions.do` checks the fixes in 0.1.1 (stored results with `graph`, `cem` on strata alone, tie-breaking by id, and string ids with spaces) and 0.1.2 (option abbreviations in the replays, the reported Mahalanobis fallback, and the empty-pool error). `peerpick_test04_v020.do` checks what 0.2.0 added against hand computations: the sample and pool covariance, `path()` and `pathweight()`, trajectory with factors (equal to `knn` with `path()` on the same data), the support numbers, constant and collinear factors, shortfall, and the stability rows for a path. `peerpick_test05_pruning.do` checks every pruning rule and check against counts made by hand, the status codes, the counts in `r()`, and the ledger files (`.dta` and `.csv`). Each file stops at the first failing `assert`. The battery passes on Stata 16.1 and 19.5, with `varabbrev` on and off.
+`peerpick_test01_methods.do` runs every method on the county cross-section and checks the results against hand computations (distances, fitted values, cell membership, weight sums, convex-hull behaviour of the entropy weights, error codes). `peerpick_test02_panel_subcommands.do` does the same for the two panel methods (the trajectory distance by hand, the synthetic-control fit against equal weights and the best single donor) and for the three subcommands. `peerpick_test03_regressions.do` checks the fixes in 0.1.1 (stored results with `graph`, `cem` on strata alone, tie-breaking by id, and string ids with spaces) and 0.1.2 (option abbreviations in the replays, the reported Mahalanobis fallback, and the empty-pool error). `peerpick_test04_v020.do` checks what 0.2.0 added against hand computations: the sample and pool covariance, `path()` and `pathweight()`, trajectory with factors (equal to `knn` with `path()` on the same data), the support numbers, constant and collinear factors, shortfall, and the stability rows for a path. `peerpick_test05_pruning.do` checks every pruning rule and check against counts made by hand, the status codes, the counts in `r()`, and the ledger files (`.dta` and `.csv`). `peerpick_test06_v021.do` checks what 0.2.1 changed: `caliper()` in every method against distances computed by hand, the errors in the methods that do not use it, the `weights_unused` check, a ledger file that is the same on every run, `weights()` in the drop-one-factor runs, `if` with the panel methods, and the runs of the specification curve. Each file stops at the first failing `assert`. The battery passes on Stata 16.1 and 19.5, with `varabbrev` on and off.
 
 ## Files
 

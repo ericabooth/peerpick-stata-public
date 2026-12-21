@@ -1,4 +1,4 @@
-*! version 0.2.0  20dec2026  Eric A. Booth, Sr Researcher, Texas 2036
+*! version 0.2.1  21dec2026  Eric A. Booth, Sr Researcher, Texas 2036
 *! peerpick: choose a comparison group for one unit and check how much the
 *! choice matters.  Nearest neighbours (Mahalanobis or standardized Euclidean,
 *! optionally with the pre-period outcome path), coarsened cells, typology
@@ -23,6 +23,11 @@
 *                   variable, counts in r(), and a ledger() file; checks on
 *                   range, outliers, sparse pools, shortfall, weights, and
 *                   convergence; the subcommands count the runs they skip.
+* 0.2.1  21dec2026  caliper() now works in every method that keeps the k
+*                   nearest (cem, typology with factors, predicted, and
+*                   trajectory ignored it before) and stops with an error in
+*                   the others; weights() without distance(euclidean) says it
+*                   is not used; ledger rows tied on distance are in id order.
 
 program define peerpick, rclass
     version 16
@@ -91,6 +96,16 @@ program define _pp_core, rclass
 
     local factors `varlist'
     if "`dropfactor'" != "" {
+        * weights() has one number per factor, so drop the matching numbers too
+        if "`weights'" != "" & `: word count `weights'' == `: word count `factors'' {
+            local w0 `weights'
+            local weights ""
+            local j 0
+            foreach v of local factors {
+                local ++j
+                if !`: list v in dropfactor' local weights `weights' `: word `j' of `w0''
+            }
+        }
         local factors : list factors - dropfactor
     }
     if "`generate'" == "" local generate pp
@@ -128,6 +143,17 @@ program define _pp_core, rclass
     if `caliper' != -1 & `caliper' <= 0 {
         di as err "caliper() must be positive"
         exit 198
+    }
+    * caliper() needs a method that keeps the k nearest by a distance
+    if `caliper' != -1 {
+        if inlist("`method'", "cluster", "entropy", "list", "synth") {
+            di as err "caliper() works with the methods that keep the k nearest units (knn, cem, typology, pscore, predicted, trajectory); method(`method') does not pick by distance"
+            exit 198
+        }
+        if inlist("`method'", "cem", "typology") & "`factors'" == "" {
+            di as err "caliper() needs factors (the varlist): without them every unit in the cell is a peer"
+            exit 198
+        }
     }
     if `"`ledger'"' != "" {
         gettoken lf lo : ledger, parse(",")
@@ -326,6 +352,15 @@ program define _pp_core, rclass
             * the factors are read at the last pre period
             qui bysort `id': egen byte `has1' = max(`touse' & `time' == `p1')
             qui replace `okp' = `okp' & `has1'
+            local fm1 ""
+            foreach v of local factors {
+                qui count if `isfocal' & `touse' & `time' == `p1' & missing(`v')
+                if r(N) > 0 local fm1 `fm1' `v'
+            }
+            if "`fm1'" != "" {
+                di as err `"focal unit "`focalid'" has missing values at `p1' on: `fm1'"'
+                exit 416
+            }
         }
         qui count if `isfocal' & !`okp'
         if r(N) > 0 {
@@ -428,7 +463,7 @@ program define _pp_core, rclass
             }
             else if `nout' > 0 {
                 local checklist `checklist' outliers
-                local checktext `"`checktext' || `nout' candidate(s) are multivariate outliers on the factors (`otest' test, p = `r_outp'); kept: add prune(outliers) to drop them"'
+                local checktext `"`checktext' || `nout' unit(s) in the sample are multivariate outliers on the factors (`otest' test, p = `r_outp'); kept: add prune(outliers) to drop them"'
             }
         }
     }
@@ -499,6 +534,7 @@ program define _pp_core, rclass
     global PEERPICK_distfb ""
     global PEERPICK_colnote ""
     local nfac : word count `factors'
+    local wgiven = ("`weights'" != "")
     if "`weights'" != "" {
         local nw : word count `weights'
         if `nw' != `nfac' {
@@ -515,17 +551,28 @@ program define _pp_core, rclass
     local so ""
     if "`sampvar'" != "" local so samp(`sampvar')
 
-    if "`method'" == "knn"        _pp_knn        `factors', id(`id') cand(`cand') focal(`isfocal') gen(`generate') k(`k') distance(`distance') caliper(`caliper') weights(`weights') `so' path(`path') pathweight(`pathweight') `growth'
-    if "`method'" == "cem"        _pp_cem        `factors', id(`id') cand(`cand') focal(`isfocal') gen(`generate') k(`k') bins(`bins') distance(`distance') weights(`weights') `so'
-    if "`method'" == "typology"   _pp_typology   `factors', id(`id') cand(`cand') focal(`isfocal') gen(`generate') k(`k') distance(`distance') weights(`weights') `so'
-    if "`method'" == "pscore"     _pp_pscore     `factors', id(`id') cand(`cand') focal(`isfocal') gen(`generate') k(`k') group(`group') caliper(`caliper') touse(`touse')
-    if "`method'" == "predicted"  _pp_predicted  `factors', id(`id') cand(`cand') focal(`isfocal') gen(`generate') k(`k') outcome(`outcome') touse(`touse')
-    if "`method'" == "cluster"    _pp_cluster    `factors', id(`id') cand(`cand') focal(`isfocal') gen(`generate') nclusters(`nclusters') seed(`seed') touse(`touse')
-    if "`method'" == "entropy"    _pp_entropy    `factors', id(`id') cand(`cand') focal(`isfocal') gen(`generate') tolerance(`tolerance') iterate(`iterate')
-    if "`method'" == "list"       _pp_list,                  id(`id') cand(`cand') focal(`isfocal') gen(`generate') peers(`peers') factors(`factors') distance(`distance') weights(`weights') `so'
-    if "`method'" == "trajectory" _pp_trajectory `factors', id(`id') cand(`cand') focal(`isfocal') gen(`generate') k(`k') time(`time') outcome(`outcome') pre(`pre') `growth' weights(`weights') distance(`distance') pathweight(`pathweight') `so' `factorsonly'
-    if "`method'" == "synth"      _pp_synth      `factors', id(`id') cand(`cand') focal(`isfocal') gen(`generate') time(`time') outcome(`outcome') pre(`pre') post(`post') tolerance(`tolerance') iterate(`iterate')
+    * a method that stops leaves none of its variables behind
+    capture noisily {
+        if "`method'" == "knn"        _pp_knn        `factors', id(`id') cand(`cand') focal(`isfocal') gen(`generate') k(`k') distance(`distance') caliper(`caliper') weights(`weights') `so' path(`path') pathweight(`pathweight') `growth'
+        if "`method'" == "cem"        _pp_cem        `factors', id(`id') cand(`cand') focal(`isfocal') gen(`generate') k(`k') bins(`bins') distance(`distance') caliper(`caliper') weights(`weights') `so'
+        if "`method'" == "typology"   _pp_typology   `factors', id(`id') cand(`cand') focal(`isfocal') gen(`generate') k(`k') distance(`distance') caliper(`caliper') weights(`weights') `so'
+        if "`method'" == "pscore"     _pp_pscore     `factors', id(`id') cand(`cand') focal(`isfocal') gen(`generate') k(`k') group(`group') caliper(`caliper') touse(`touse')
+        if "`method'" == "predicted"  _pp_predicted  `factors', id(`id') cand(`cand') focal(`isfocal') gen(`generate') k(`k') outcome(`outcome') caliper(`caliper') touse(`touse')
+        if "`method'" == "cluster"    _pp_cluster    `factors', id(`id') cand(`cand') focal(`isfocal') gen(`generate') nclusters(`nclusters') seed(`seed') touse(`touse')
+        if "`method'" == "entropy"    _pp_entropy    `factors', id(`id') cand(`cand') focal(`isfocal') gen(`generate') tolerance(`tolerance') iterate(`iterate')
+        if "`method'" == "list"       _pp_list,                  id(`id') cand(`cand') focal(`isfocal') gen(`generate') peers(`peers') factors(`factors') distance(`distance') weights(`weights') `so'
+        if "`method'" == "trajectory" _pp_trajectory `factors', id(`id') cand(`cand') focal(`isfocal') gen(`generate') k(`k') time(`time') outcome(`outcome') pre(`pre') `growth' weights(`weights') distance(`distance') caliper(`caliper') pathweight(`pathweight') `so' `factorsonly'
+        if "`method'" == "synth"      _pp_synth      `factors', id(`id') cand(`cand') focal(`isfocal') gen(`generate') time(`time') outcome(`outcome') pre(`pre') post(`post') tolerance(`tolerance') iterate(`iterate')
+    }
+    if _rc {
+        local rc = _rc
+        foreach v in peer w dist rank status {
+            capture drop `generate'_`v'
+        }
+        exit `rc'
+    }
     local note `"`r(note)'"'
+    local fellback = (`"$PEERPICK_distfb"' != "")
     if `"$PEERPICK_distfb"' != "" & "`distance'" == "mahalanobis" {
         local fbnote "Mahalanobis distance needs more units than factors ($PEERPICK_distfb); standardized Euclidean distance was used"
         if `"`note'"' == "" local note `"`fbnote'"'
@@ -551,6 +598,9 @@ program define _pp_core, rclass
     local npeers = r(N)
     if `npeers' == 0 {
         di as err "no comparison units selected; loosen the caliper, strata, bins, or pruning rules"
+        foreach v in peer w dist rank status {
+            capture drop `generate'_`v'
+        }
         exit 2000
     }
     qui count if `generate'_peer == 1 & `one'
@@ -868,6 +918,14 @@ program define _pp_core, rclass
             local checktext `"`checktext' || the entropy weights did not converge, so they do not balance the factors; read the balance table before using them"'
         }
     }
+    * weights() enters only the standardized Euclidean distance
+    if `wgiven' {
+        local wused = inlist("`method'", "knn", "cem", "typology", "trajectory", "list") & ("`distance'" == "euclidean" | `fellback')
+        if !`wused' {
+            local checklist `checklist' weights_unused
+            local checktext `"`checktext' || weights() was not used: it applies only to distance(euclidean) in the methods that measure distance on the factors"'
+        }
+    }
     local checktext = substr(`"`checktext'"', 5, .)
 
     * ---- ledger file -----------------------------------------------------------
@@ -1072,9 +1130,9 @@ program define _pp_ledger, sclass
     qui gen int    pp_k = `k'
     qui gen double pp_caliper = cond(`caliper' > 0, `caliper', .)
     qui gen str11  pp_date = "`c(current_date)'"
-    qui gen str8   pp_version = "0.2.0"
+    qui gen str8   pp_version = "0.2.1"
     order `id' `name' `gen'_status pp_status_text pp_reason `gen'_rank `gen'_dist `gen'_w
-    sort `gen'_status `gen'_rank `gen'_dist
+    sort `gen'_status `gen'_rank `gen'_dist `id'
     label var pp_reason "why the unit has this status"
     label var pp_status_text "status as text"
     if "`ext'" == ".csv" {
@@ -1130,7 +1188,7 @@ end
 program define _pp_cem, rclass
     version 16
     syntax [varlist(numeric default=none)], id(varname) cand(varname) focal(varname) gen(name) ///
-        k(integer) bins(integer) distance(string) [weights(numlist) samp(string)]
+        k(integer) bins(integer) distance(string) caliper(real) [weights(numlist) samp(string)]
     tempvar cell d
     qui gen byte `cell' = `cand' | `focal'
     * cut each factor into quantile bins over the pool + focal; keep the focal's bin
@@ -1153,9 +1211,11 @@ program define _pp_cem, rclass
     }
     else qui replace `d' = 0 if `cell'
     * with no factors every member of the cell is a peer, as in typology
-    if "`varlist'" != "" _pp_takek `d', id(`id') cand(`cell') gen(`gen') k(`k') caliper(-1)
+    if "`varlist'" != "" _pp_takek `d', id(`id') cand(`cell') gen(`gen') k(`k') caliper(`caliper')
     else                 _pp_takek `d', id(`id') cand(`cell') gen(`gen') k(`ncell') caliper(-1)
-    return local note "coarsened cell holds `ncell' candidate(s) on `bins' bins per factor"
+    local tn `"`r(note)'"'
+    if `"`tn'"' != "" local tn `"; `tn'"'
+    return local note `"coarsened cell holds `ncell' candidate(s) on `bins' bins per factor`tn'"'
     return scalar cell_n = `ncell'
     return local extra_scalars cell_n
 end
@@ -1164,7 +1224,7 @@ end
 program define _pp_typology, rclass
     version 16
     syntax [varlist(numeric default=none)], id(varname) cand(varname) focal(varname) gen(name) ///
-        k(integer) distance(string) [weights(numlist) samp(string)]
+        k(integer) distance(string) caliper(real) [weights(numlist) samp(string)]
     tempvar d
     qui gen double `d' = .
     if "`varlist'" != "" {
@@ -1174,9 +1234,11 @@ program define _pp_typology, rclass
     qui count if `cand'
     local ncell = r(N)
     * every member of the cell is a peer; k() only applies when factors are given
-    if "`varlist'" != "" _pp_takek `d', id(`id') cand(`cand') gen(`gen') k(`k') caliper(-1)
+    if "`varlist'" != "" _pp_takek `d', id(`id') cand(`cand') gen(`gen') k(`k') caliper(`caliper')
     else                 _pp_takek `d', id(`id') cand(`cand') gen(`gen') k(`ncell') caliper(-1)
-    return local note "typology cell holds `ncell' candidate(s)"
+    local tn `"`r(note)'"'
+    if `"`tn'"' != "" local tn `"; `tn'"'
+    return local note `"typology cell holds `ncell' candidate(s)`tn'"'
     return scalar cell_n = `ncell'
     return local extra_scalars cell_n
 end
@@ -1209,7 +1271,9 @@ program define _pp_pscore, rclass
     local sdxb = r(sd)
     qui gen double `d' = abs(`xb' - `fxb') / `sdxb' if `cand' & `group' == 0
     _pp_takek `d', id(`id') cand(`cand') gen(`gen') k(`k') caliper(`caliper')
-    return local note "distance = |logit index - focal index| in SD units; peers drawn from `group' == 0"
+    local tn `"`r(note)'"'
+    if `"`tn'"' != "" local tn `"; `tn'"'
+    return local note `"distance = |logit index - focal index| in SD units; peers drawn from `group' == 0`tn'"'
     return scalar pscore_focal = invlogit(`fxb')
     return local extra_scalars pscore_focal
 end
@@ -1218,7 +1282,7 @@ end
 program define _pp_predicted, rclass
     version 16
     syntax varlist(numeric), id(varname) cand(varname) focal(varname) gen(name) ///
-        k(integer) outcome(varname) touse(varname)
+        k(integer) outcome(varname) caliper(real) touse(varname)
     tempvar yhat d res
     qui regress `outcome' `varlist' if `touse'
     local r2 = e(r2)
@@ -1229,9 +1293,11 @@ program define _pp_predicted, rclass
     qui summ `res' if `focal', meanonly
     local fres = r(mean)
     qui gen double `d' = abs(`yhat' - `fhat') if `cand'
-    _pp_takek `d', id(`id') cand(`cand') gen(`gen') k(`k') caliper(-1)
+    _pp_takek `d', id(`id') cand(`cand') gen(`gen') k(`k') caliper(`caliper')
+    local tn `"`r(note)'"'
+    if `"`tn'"' != "" local tn `"; `tn'"'
     qui summ `res' if `gen'_peer == 1, meanonly
-    return local note "distance = |fitted outcome - focal fitted|; regression R2 = `: di %5.3f `r2''"
+    return local note `"distance = |fitted outcome - focal fitted|; regression R2 = `: di %5.3f `r2''`tn'"'
     return scalar r2           = `r2'
     return scalar focal_fitted = `fhat'
     return scalar focal_resid  = `fres'
@@ -1253,7 +1319,12 @@ program define _pp_cluster, rclass
         local zs `zs' `z'
     }
     tempname cl
-    qui cluster kmeans `zs' if `cand' | `focal', k(`nclusters') start(krandom(`seed')) name(`cl') generate(`grp')
+    * krandom() sets the random-number seed; put the caller's state back afterwards
+    local rngstate0 = c(rngstate)
+    capture noisily qui cluster kmeans `zs' if `cand' | `focal', k(`nclusters') start(krandom(`seed')) name(`cl') generate(`grp')
+    local rc = _rc
+    set rngstate `rngstate0'
+    if `rc' exit `rc'
     qui summ `grp' if `focal', meanonly
     local fg = r(min)
     tempvar incl
@@ -1325,7 +1396,7 @@ end
 program define _pp_trajectory, rclass
     version 16
     syntax [varlist(numeric default=none)], id(varname) cand(varname) focal(varname) gen(name) ///
-        k(integer) time(varname) outcome(varname) pre(numlist) [growth weights(string) ///
+        k(integer) time(varname) outcome(varname) pre(numlist) caliper(real) [growth weights(string) ///
         distance(string) pathweight(real 1) samp(string) factorsonly]
     tokenize `pre'
     local p0 `1'
@@ -1362,11 +1433,14 @@ program define _pp_trajectory, rclass
             local note "distance combines the factors at `p1' with the `what' of `outcome' over `p0'-`p1' (z-scored by period; path weight `pathweight')"
         }
     }
-    * d is filled on every row of a unit; takek works on one row per unit
+    * d is filled on every row of a unit; takek works on one row per unit, the
+    * unit's first candidate row (if/in may leave out earlier periods)
     tempvar one dd
-    bysort `id' (`time'): gen byte `one' = (_n == 1)
-    qui gen double `dd' = `d' if `one' & `cand'
-    _pp_takek `dd', id(`id') cand(`cand') gen(`gen') k(`k') caliper(-1) onlyset(`one')
+    qui bysort `id' `cand' (`time'): gen byte `one' = (_n == 1) & `cand'
+    qui gen double `dd' = `d' if `one'
+    _pp_takek `dd', id(`id') cand(`cand') gen(`gen') k(`k') caliper(`caliper') onlyset(`one')
+    local tn `"`r(note)'"'
+    if `"`tn'"' != "" local note `"`note'; `tn'"'
     * spread the flags to every row of the unit
     foreach v in peer w dist rank status {
         qui bysort `id' (`one'): replace `gen'_`v' = `gen'_`v'[_N] if `cand'
@@ -1396,7 +1470,7 @@ program define _pp_synth, rclass
     tempname rmspe path
     mata: _pp_synth_run("`id'", "`time'", "`outcome'", "`varlist'", "`cand'", "`focal'", `p0', `p1', `q0', `q1', "`gen'", `tolerance', `iterate', "`rmspe'", "`path'")
     tempvar one
-    bysort `id' (`time'): gen byte `one' = (_n == 1)
+    qui bysort `id' `cand' (`time'): gen byte `one' = (_n == 1) & `cand'
     qui count if `gen'_peer == 1 & `one'
     local n = r(N)
     * mean gap and RMSPE over the post window
@@ -1695,6 +1769,7 @@ program define _pp_spec, rclass
     local basek   = r(k)
     local basedist `r(distance)'
     local basepeers `"`r(peers)'"'
+    local basestrata `r(strata)'
     local outcome `r(outcome)'
     local gen `r(generate)'
     if "`outcome'" == "" {
@@ -1705,10 +1780,13 @@ program define _pp_spec, rclass
     if "`distance'" == "" local dists `basedist'
     else if "`distance'" == "all" local dists mahalanobis euclidean
     else local dists `distance'
+    * distance() changes the group only when the method measures distance on the factors
+    if !inlist("`method'", "knn", "cem", "typology", "trajectory") | "`factors'" == "" local dists `basedist'
     local drops "none"
     if "`dropone'" != "" local drops `drops' `factors'
     local stratas keep
-    if "`strata'" != "" local stratas keep none
+    * a no-strata run differs only if the call has strata(); typology cannot run without it
+    if "`strata'" != "" & "`basestrata'" != "" & "`method'" != "typology" local stratas keep none
 
     tempname S
     local nspec 0
@@ -1745,6 +1823,10 @@ program define _pp_spec, rclass
     }
     * restore the base run so the generated variables match the original call
     qui _pp_core `base'
+    if `nspec' == 0 {
+        di as err "no specification found a comparison group (`nfail' tried); loosen the caliper, strata, or bins"
+        exit 2000
+    }
     matrix colnames `S' = spec k mahalanobis dropped strata npeers gap lb ub jaccard
     mata: st_local("gmin", strofreal(min(st_matrix("`S'")[.,7]))); mata: st_local("gmax", strofreal(max(st_matrix("`S'")[.,7])))
     if "`display'" == "" {
@@ -1789,7 +1871,7 @@ program define _pp_spec, rclass
     return scalar gap_base = `basegap'
 end
 
-* ---- placebo: every pool unit as the focal --------------------------------
+* ---- placebo: every unit in the sample as the focal --------------------------------
 program define _pp_placebo, rclass
     version 16
     syntax [, GRAPH SAVing(string asis) noDISPlay]
@@ -1806,7 +1888,7 @@ program define _pp_placebo, rclass
         exit 198
     }
     local idstr = (substr("`: type `id''", 1, 3) == "str")
-    * the pool: every candidate, in the base run, plus the focal
+    * every unit in the estimation sample of the base run, the focal included
     tempvar pool
     qui gen byte `pool' = `gen'_peer < .
     if `idstr' qui levelsof `id' if `pool', local(units)
@@ -2426,7 +2508,7 @@ void _pp_synth_run(string scalar id, string scalar time, string scalar y, string
     if (sum(w) > 0) w = w / sum(w)
     // write back
     for (j = 1; j <= nd; j++) {
-        rows_ = selectindex(ids :== uid[sel[j]])
+        rows_ = selectindex((ids :== uid[sel[j]]) :& (c :== 1))
         st_store(rows_, gen + "_w", J(rows(rows_), 1, w[j]))
         st_store(rows_, gen + "_peer", J(rows(rows_), 1, w[j] > 1e-8))
         st_store(rows_, gen + "_dist", J(rows(rows_), 1, sqrt(mean((A[., j] - b) :^ 2))))
@@ -2438,7 +2520,8 @@ void _pp_synth_run(string scalar id, string scalar time, string scalar y, string
         v = rows_[j]
         if (w[v] > 1e-8) {
             k++
-            st_store(selectindex(ids :== uid[sel[v]]), gen + "_rank", J(rows(selectindex(ids :== uid[sel[v]])), 1, k))
+            idxu = selectindex((ids :== uid[sel[v]]) :& (c :== 1))
+            st_store(idxu, gen + "_rank", J(rows(idxu), 1, k))
         }
     }
     // path: time, focal, synthetic, gap (missing periods stay missing)

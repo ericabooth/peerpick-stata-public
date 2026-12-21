@@ -1,5 +1,5 @@
 * build_testdata.do -- assemble the real-data test files for peerpick
-* Sources: ACS 2019-23 + PLACES 2023 + RUCC 2023 (county_features.dta built by
+* Sources: ACS 2019-23 + PLACES 2025 release (2023 data) + RUCC 2023 (county_features.dta built by
 * ../peers_uninsured_county_202610/01_build_features.do); SAIPE county poverty
 * 2005-2023 (Census API); FRED annual state unemployment, per-capita income,
 * and population (BLS and BEA series via FRED).
@@ -12,7 +12,7 @@ local out  "`root'/../data"
 * ---- 1. county cross-section (copy, trimmed) ---------------------------
 use "`root'/../../peers_uninsured_county_202610/build/county_features.dta", clear
 keep fips5 county_name unins unins_lo unins_hi pop lpop pov hisp medage pct65 bach unemp rucc metro border
-label data "Texas counties: ACS 2019-23 features + PLACES 2023 uninsured"
+label data "Texas counties: ACS 2019-23 features + PLACES 2025 release uninsured"
 compress
 save "`out'/tx_counties.dta", replace
 

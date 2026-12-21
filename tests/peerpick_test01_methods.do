@@ -21,7 +21,7 @@ log using peerpick_test01_methods.log, replace text
 use "`data'/tx_counties.dta", clear
 describe, short
 
-* A1. Mahalanobis, k = 10, metro stratum, Webb County (the deck's example)
+* A1. Mahalanobis, k = 10, metro stratum, Webb County
 peerpick pov lpop hisp medage pct65 bach unemp, id(fips5) focal(48479) ///
     name(county_name) strata(metro) k(10) outcome(unins)
 local p1 `"`r(peers)'"'

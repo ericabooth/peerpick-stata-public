@@ -45,5 +45,6 @@ f tests/peerpick_test02_panel_subcommands.do
 f tests/peerpick_test03_regressions.do
 f tests/peerpick_test04_v020.do
 f tests/peerpick_test05_pruning.do
+f tests/peerpick_test06_v021.do
 f tests/peerpick_runall.do
 f simulator/peer_simulator.html
