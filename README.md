@@ -292,6 +292,10 @@ peerpick/
   CHANGELOG.md, LICENSE
 ```
 
+## Author
+
+Eric A. Booth, Sr Researcher, Texas 2036 (eric.a.booth@gmail.com).
+
 ## License
 
 MIT. See `LICENSE`.
