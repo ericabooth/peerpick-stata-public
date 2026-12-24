@@ -1,4 +1,4 @@
-* peerpick_test06_v021.do -- what 0.2.1 changed: caliper() in every method that
+* peerpick_test06_v021.do -- caliper() in every method that
 * keeps the k nearest and the errors in the methods that do not, the
 * weights_unused check, a ledger file that is the same on every run, the
 * random-number state, weights() in the drop-one-factor runs, if/in with panel

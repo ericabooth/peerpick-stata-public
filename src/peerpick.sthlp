@@ -439,7 +439,6 @@ distance: {cmd:knn}, {cmd:cem}, and {cmd:typology} (with factors) on the factor
 distance, {cmd:trajectory} on the path (and factor) distance, {cmd:pscore} on the
 logit index in SD units, and {cmd:predicted} in units of the outcome. The other
 methods ({cmd:cluster}, {cmd:entropy}, {cmd:list}, {cmd:synth}) stop with error 198.
-Before version 0.2.1 {opt caliper()} was ignored except in {cmd:knn} and {cmd:pscore}.
 
 {phang}
 {opt bins(#)} sets the quantile bins per factor for {cmd:cem}. Default 4.
@@ -1215,7 +1214,7 @@ units ("policy twins") for a before/after design, use {opt strata()} and
 {cmd:csdid}, or {cmd:did_multiplegt} for difference-in-differences.
 {cmd:peerpick} picks and checks the group; it does not estimate the policy's
 effect.  {cmd:peermatch} (same author) is kept so that older do-files still run.
-Since version 0.3.0 it calls {cmd:peerpick} and prints the equivalent call.
+It calls {cmd:peerpick} and prints the equivalent call.
 
 {pstd}
 {bf:Many treated units, with estimation.}  Official {cmd:teffects nnmatch}

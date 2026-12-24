@@ -169,7 +169,7 @@ foreach i in 1 8 15 {
 }
 restore
 * a path that the donors match exactly: as many donors as equations is the most the
-* solver may use (one more stopped 0.2.1 with r(3200) in some row orders)
+* solver may use, whatever the row order
 preserve
 qui drop if state == "TX"
 gen double r = .

@@ -1,4 +1,4 @@
-* peerpick_test03_regressions.do -- checks for the bugs fixed in 0.1.1 and 0.1.2
+* peerpick_test03_regressions.do -- stored results, ties, ids, replays, and errors
 * Run from the tests/ folder (or the folder -net get peerpick- filled).
 * Stops at the first failing assert.
 version 16
@@ -113,7 +113,7 @@ peerpick pov lpop hisp medage, id(fips5) focal(48479) strata(metro) k(5) ///
 assert strpos(`"`r(peers)'"', `"""') == 0
 
 * ----------------------------------------------------------------------
-* F. (0.1.2) replay keeps a documented abbreviation: gr() is group()
+* F. replay keeps a documented abbreviation: gr() is group()
 * ----------------------------------------------------------------------
 use "`data'/tx_counties.dta", clear
 peerpick pov lpop hisp medage, id(fips5) focal(48479) method(pscore) ///
@@ -129,7 +129,7 @@ peerpick pov lpop hisp medage, id(fips5) focal(48479) method(pscore) ///
 assert r(gap) == `gpa'
 
 * ----------------------------------------------------------------------
-* G. (0.1.2) the Mahalanobis-to-Euclidean fallback is reported
+* G. the Mahalanobis-to-Euclidean fallback is reported
 * ----------------------------------------------------------------------
 use "`data'/tx_counties.dta", clear
 peerpick pov lpop hisp medage pct65 bach unemp if _n <= 6 | fips5 == "48479", ///
@@ -146,7 +146,7 @@ assert "`r(distance)'" == "mahalanobis"
 assert strpos(`"`r(note)'"', "Euclidean distance was used") == 0
 
 * ----------------------------------------------------------------------
-* H. (0.1.2) an empty candidate pool is a clean error, not a Mata error
+* H. an empty candidate pool stops with error 2001
 * ----------------------------------------------------------------------
 clear
 set obs 1

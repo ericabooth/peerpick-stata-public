@@ -1,50 +1,21 @@
 *! version 0.3.0  24dec2026  Eric A. Booth, Sr Researcher, Texas 2036
-*! peerpick: choose a comparison group for one unit and check how much the
-*! choice matters.  Nearest neighbours (Mahalanobis or standardized Euclidean,
-*! optionally with the pre-period outcome path), coarsened cells, typology
-*! cells, propensity scores, predicted values, k-means clusters, trajectory
-*! distance, synthetic-control weights, entropy balancing, or a hand-picked
-*! list; then pruning rules with a per-unit ledger, balance, spread, support,
-*! the methods side by side, specification curves, placebo gaps, and
-*! leave-one-out stability.
-* 0.1.1  09nov2026  graph option no longer empties r(); method(cem) with
-*                   strata() and no factors keeps the whole stratum; ties
-*                   at the k-th distance broken by id; string ids with
-*                   spaces stay whole in r(peers), stability, and spec.
-* 0.1.2  09nov2026  the subcommands keep gr() (group()) when they replay a
-*                   call; a Mahalanobis request that falls back to
-*                   Euclidean says so in r(distance) and r(note); an empty
-*                   candidate pool exits 2001 instead of a Mata error.
-* 0.1.3  20dec2026  balance column labeled sample.
-* 0.2.0  20dec2026  peermatch folded in: path() and pathweight() combine the
-*                   pre-period outcome path with the factors, method(trajectory)
-*                   uses factors too, support line, constant and collinear
-*                   factors named; covariance(sample|pool) with sample the
-*                   default; pruning rules (prune(), mincell()) with a status
-*                   variable, counts in r(), and a ledger() file; checks on
-*                   range, outliers, sparse pools, shortfall, weights, and
-*                   convergence; the subcommands count the runs they skip.
-* 0.2.1  21dec2026  caliper() now works in every method that keeps the k
-*                   nearest (cem, typology with factors, predicted, and
-*                   trajectory ignored it before) and stops with an error in
-*                   the others; weights() without distance(euclidean) says it
-*                   is not used; ledger rows tied on distance are in id order.
-* 0.3.0  24dec2026  peerpick compare runs every method the call has the
-*                   information for, and any group named in with(), and puts
-*                   them side by side on one scale; the balance table adds
-*                   the spread of each factor among the peers; a similarity
-*                   line gives the distance of the peers' mean and of a
-*                   typical peer; check not_closer warns when a typical peer
-*                   is no closer to the focal unit than a typical candidate.
-*                   The matches themselves: peerpick peers lists each peer
-*                   beside the focal unit; compare adds grid (units by
-*                   methods), keep (each method's weights as variables), and
-*                   matches() (a file with one row per method and peer).
-*                   peers, mutual says which peers would pick the focal
-*                   unit in turn. The ledger records the version that wrote it.
-*                   peerpick validate treats each candidate as the focal unit
-*                   and reports how well each method's peers predict its
-*                   outcome; the real focal unit's outcome is never used.
+*! peerpick: choose a comparison group for one unit and check how much the choice matters
+* Methods: nearest neighbours (Mahalanobis or standardized Euclidean, optionally
+* with the pre-period outcome path), coarsened cells, typology cells, propensity
+* scores, predicted values, k-means clusters, trajectory distance,
+* synthetic-control weights, entropy balancing, or a hand-picked list.
+* Versions (CHANGELOG.md in the GitHub repository says more):
+* 0.3.0  24dec2026  peerpick compare, peers, and validate; spread column;
+*                   distance of a typical peer; check not_closer
+* 0.2.1  21dec2026  caliper() in every method that keeps the k nearest; check
+*                   weights_unused
+* 0.2.0  20dec2026  prune(), mincell(), ledger(), and pp_status; path() and
+*                   pathweight(); factors in method(trajectory);
+*                   covariance(sample|pool), sample by default; checks
+* 0.1.3  20dec2026  balance column named sample
+* 0.1.2  09nov2026  r(distance) and r(note) report the distance used
+* 0.1.1  09nov2026  ties taken in order of id; ids with spaces
+* 0.1.0  20oct2026  first release
 
 program define peerpick, rclass
     version 16
