@@ -15,9 +15,8 @@ capture log close
 log using peerpick_test05_pruning.log, replace text
 which peerpick
 tempfile scratchdir
-local L "`c(tmpdir)'/pp_test05_`c(current_time)'"
-local L : subinstr local L ":" "", all
-local L : subinstr local L " " "", all
+* a tempfile name is unique, so two Stata sessions can run this file at once
+local L "`scratchdir'_d"
 mkdir "`L'"
 
 * ----------------------------------------------------------------------
@@ -206,7 +205,13 @@ assert pp_reason == "focal unit" if pp_status == 1
 assert substr(pp_reason, 1, 5) == "size:" if pp_status == 6
 assert substr(pp_reason, 1, 8) == "missing:" if pp_status == 5
 assert pp_rules == "size(weight 2500)"
-assert pp_version == "0.2.1"
+* the version the ledger names is that of the ado file that wrote it
+qui findfile peerpick.ado
+tempname fhv
+file open `fhv' using `"`r(fn)'"', read text
+file read `fhv' line
+file close `fhv'
+assert pp_version == "`: word 3 of `line''"
 confirm variable pp_outlier pp_outlier_dist mpg price weight pp_status_text
 import delimited using "`L'/led.csv", clear varnames(1)
 assert _N == 74

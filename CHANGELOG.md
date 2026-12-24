@@ -2,6 +2,56 @@
 
 All notable changes to peerpick. Dates are the day the work landed locally.
 
+## 0.3.0 — 2026-12-24
+
+New: the methods side by side, and how unlike the peers are one by one. No peer
+group, weight, gap, or interval from 0.2.1 changes.
+
+- `peerpick compare` replays the last call and runs each other method it has the
+  information for (Mahalanobis, Euclidean, coarsened cells, propensity score,
+  predicted value, cluster, entropy, and, with `path()`, path, growth, both, and
+  synthetic control). `with()` adds groups you already have. The runs
+  share the candidates, except that the propensity score takes its peers only
+  from outside `group()`. Every group is measured on the same factors and SDs,
+  and the table gives the
+  distance of the peers' mean, the distance of a typical peer, the factor that
+  fits worst, the overlap with the call, and the gap if there is an outcome. A
+  method without a group is listed with the reason. `pp_votes` counts the runs
+  that picked each unit. Results are in `r(compare)`, `r(stddiff)`,
+  `r(common)`, and `r(not_run)`.
+- The balance table has a new last column, `spread`: the SD of the factor among
+  the peers over the sample SD. `r(balance)` has five columns instead of four;
+  the first four are as before.
+- Under the balance table, and in `r(dist_mean)`, `r(dist_peer)`, and
+  `r(dist_cand)`: the distance from the focal unit of the peers' mean, a typical
+  peer, and a typical candidate, in SD per factor.
+- New check `not_closer`: a typical peer is no closer to the focal unit than a
+  typical candidate.
+- `peerpick peers` lists the peers one by one beside the focal unit: rank, weight,
+  distance in SD per factor, the factor on which each differs most, and the
+  outcome. `values` adds the factor values. `mutual` reruns the call for each peer
+  and says whether it would pick the focal unit in turn.
+- `peerpick compare` has three options for the matches themselves: `grid` (units by
+  methods), `keep` (each method's weights as variables), and `matches()` (one row
+  per method and peer in a `.dta` or `.csv` file). `r(compare)` has a last
+  column, `shared`, the weight a group has in common with the call's group.
+- `peerpick validate` treats each candidate as the focal unit in turn and reports how
+  well each method's peers predict its outcome, next to the mean of all
+  candidates, for one or more values of `k()`. The focal unit of the call takes
+  no part.
+- The output lists the peers by name under the gap counts (`r(peer_names)`).
+- Help: sections on choosing when no law, program rule, or design names the
+  comparison group, on `peerpick compare`, on the matches as data, and on
+  `peerpick validate`.
+
+Fixed:
+
+- `method(synth)` could stop with error 3200, depending on the sort order, when the
+  donors match the focal unit's path exactly. Calls that ran before give the same
+  weights.
+- The ledger recorded the version as 0.2.1 whatever the version was. It now
+  records the version that wrote it.
+
 ## 0.2.1 — 2026-12-21
 
 - `caliper()` now works in every method that keeps the k nearest. In 0.2.0

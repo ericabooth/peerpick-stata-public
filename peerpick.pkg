@@ -18,6 +18,11 @@ d returned in r() for a table or chart, and ledger() writes one row per
 d unit with the reason.  Factors and the pre-period outcome path can
 d be matched together, with a stated weight.
 d
+d peerpick compare runs the other methods on the same candidates and
+d factors and puts the groups in one table: how close the peers' mean
+d is, how close a typical peer is, the factor that fits worst, the
+d overlap, and the reason a method found no group.
+d
 d Three subcommands replay the call to check the choice: a specification
 d curve over k, distance, factors, and strata; placebo gaps with every
 d unit as the focal; and leave-one-out stability over comparison units
@@ -33,7 +38,7 @@ d
 d Author: Eric A. Booth, Sr Researcher, Texas 2036
 d Support: email eric.a.booth@gmail.com
 d
-d Distribution-Date: 20261221
+d Distribution-Date: 20261224
 f src/peerpick.ado
 f src/peerpick.sthlp
 f data/tx_counties.dta
@@ -46,5 +51,8 @@ f tests/peerpick_test03_regressions.do
 f tests/peerpick_test04_v020.do
 f tests/peerpick_test05_pruning.do
 f tests/peerpick_test06_v021.do
+f tests/peerpick_test07_v030.do
+f tests/peerpick_test08_matches.do
+f tests/peerpick_test09_validate.do
 f tests/peerpick_runall.do
 f simulator/peer_simulator.html

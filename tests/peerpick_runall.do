@@ -14,4 +14,7 @@ do peerpick_test03_regressions.do
 do peerpick_test04_v020.do
 do peerpick_test05_pruning.do
 do peerpick_test06_v021.do
+do peerpick_test07_v030.do
+do peerpick_test08_matches.do
+do peerpick_test09_validate.do
 di as res "peerpick: every test passed"

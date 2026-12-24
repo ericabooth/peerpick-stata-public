@@ -1,11 +1,12 @@
-*! version 0.2.1  21dec2026  Eric A. Booth, Sr Researcher, Texas 2036
+*! version 0.3.0  24dec2026  Eric A. Booth, Sr Researcher, Texas 2036
 *! peerpick: choose a comparison group for one unit and check how much the
 *! choice matters.  Nearest neighbours (Mahalanobis or standardized Euclidean,
 *! optionally with the pre-period outcome path), coarsened cells, typology
 *! cells, propensity scores, predicted values, k-means clusters, trajectory
 *! distance, synthetic-control weights, entropy balancing, or a hand-picked
-*! list; then pruning rules with a per-unit ledger, balance, support,
-*! specification curves, placebo gaps, and leave-one-out stability.
+*! list; then pruning rules with a per-unit ledger, balance, spread, support,
+*! the methods side by side, specification curves, placebo gaps, and
+*! leave-one-out stability.
 * 0.1.1  09nov2026  graph option no longer empties r(); method(cem) with
 *                   strata() and no factors keeps the whole stratum; ties
 *                   at the k-th distance broken by id; string ids with
@@ -28,13 +29,29 @@
 *                   trajectory ignored it before) and stops with an error in
 *                   the others; weights() without distance(euclidean) says it
 *                   is not used; ledger rows tied on distance are in id order.
+* 0.3.0  24dec2026  peerpick compare runs every method the call has the
+*                   information for, and any group named in with(), and puts
+*                   them side by side on one scale; the balance table adds
+*                   the spread of each factor among the peers; a similarity
+*                   line gives the distance of the peers' mean and of a
+*                   typical peer; check not_closer warns when a typical peer
+*                   is no closer to the focal unit than a typical candidate.
+*                   The matches themselves: peerpick peers lists each peer
+*                   beside the focal unit; compare adds grid (units by
+*                   methods), keep (each method's weights as variables), and
+*                   matches() (a file with one row per method and peer).
+*                   peers, mutual says which peers would pick the focal
+*                   unit in turn. The ledger records the version that wrote it.
+*                   peerpick validate treats each candidate as the focal unit
+*                   and reports how well each method's peers predict its
+*                   outcome; the real focal unit's outcome is never used.
 
 program define peerpick, rclass
     version 16
 
     * ---- subcommand dispatch -------------------------------------------
     gettoken sub rest : 0, parse(" ,")
-    if inlist(`"`sub'"', "spec", "placebo", "stability") {
+    if inlist(`"`sub'"', "spec", "placebo", "stability", "compare", "peers", "validate") {
         local 0 `"`rest'"'
         _pp_`sub' `0'
         return add
@@ -639,6 +656,19 @@ program define _pp_core, rclass
         }
     }
     local peerlist : list retokenize peerlist
+    * the same peers by name for the output, at most 20, with weights if they differ
+    local peernames ""
+    qui summ `generate'_w if `ispeer', meanonly
+    local uneq = r(max) - r(min) > 1e-9 * r(max)
+    forvalues i = 1/`=min(`npk', 20)' {
+        if "`name'" != "" local u = `name'[`i']
+        else if `idstr' local u = `id'[`i']
+        else local u = strtrim("`: di %18.0g `id'[`i']'")
+        if `uneq' local u `"`u' (`=strtrim("`: di %5.2f `generate'_w[`i']'")')"'
+        local peernames `"`peernames'; `u'"'
+    }
+    if `npk' > 20 local peernames `"`peernames'; and `=`npk' - 20' more"'
+    local peernames = substr(`"`peernames'"', 3, .)
     sort `ord'
     drop `ispeer' `rk'
 
@@ -805,12 +835,16 @@ program define _pp_core, rclass
     }
 
     * ---- balance table on the factors (and path columns) -----------------
-    tempname B
+    * spread is the weighted SD of the factor among the peers, in sample SDs,
+    * so for each factor (std diff)^2 + spread^2 is the weighted mean squared
+    * distance of the peers from the focal unit
+    tempname B CV
     local brows ""
     local bvars `factors' `path'
     local nb : word count `bvars'
     if `nb' > 0 {
-        matrix `B' = J(`nb', 4, .)
+        matrix `B' = J(`nb', 5, .)
+        matrix `CV' = J(`nb', 1, .)
         local j 0
         foreach v of local bvars {
             local ++j
@@ -819,6 +853,10 @@ program define _pp_core, rclass
                 local f = r(mean)
                 qui summ `v' [aw = `generate'_w] if `generate'_peer == 1 & `time' == `p1'
                 local pm = r(mean)
+                local pv = r(Var) * (r(N) - 1) / r(N)
+                qui summ `v' if `cand' & `time' == `p1'
+                local cv = r(Var) * (r(N) - 1) / r(N) + (r(mean) - `f')^2
+                local cn = r(N)
                 qui summ `v' if `samp' & `time' == `p1'
             }
             else {
@@ -826,7 +864,17 @@ program define _pp_core, rclass
                 local f = r(mean)
                 qui summ `v' [aw = `generate'_w] if `generate'_peer == 1
                 local pm = r(mean)
+                local pv = r(Var) * (r(N) - 1) / r(N)
+                qui summ `v' if `cand'
+                local cv = r(Var) * (r(N) - 1) / r(N) + (r(mean) - `f')^2
+                local cn = r(N)
                 qui summ `v' if `samp'
+            }
+            * one peer or one candidate has no variance
+            if `npeers' == 1 local pv 0
+            if `cn' == 1 {
+                qui summ `v' if `cand' `=cond(`panel', "& `time' == `p1'", "")', meanonly
+                local cv = (r(mean) - `f')^2
             }
             local poolm = r(mean)
             local poolsd = r(sd)
@@ -834,14 +882,16 @@ program define _pp_core, rclass
             matrix `B'[`j', 2] = `pm'
             matrix `B'[`j', 3] = `poolm'
             matrix `B'[`j', 4] = cond(`poolsd' > 0 & `poolsd' < ., (`pm' - `f') / `poolsd', .)
+            matrix `B'[`j', 5] = cond(`poolsd' > 0 & `poolsd' < ., sqrt(max(`pv', 0)) / `poolsd', .)
+            matrix `CV'[`j', 1] = cond(`poolsd' > 0 & `poolsd' < ., `cv' / `poolsd'^2, .)
             local brows `brows' `v'
         }
         matrix rownames `B' = `brows'
-        matrix colnames `B' = focal peers sample stddiff
+        matrix colnames `B' = focal peers sample stddiff spread
     }
     if "`method'" == "trajectory" & "`outcome'" != "" {
         * the outcome at each pre period, as knn shows the path() columns
-        tempname BP
+        tempname BP CP
         local bprows ""
         local tp0 : word 1 of `pre'
         local tp1 : word 2 of `pre'
@@ -851,23 +901,54 @@ program define _pp_core, rclass
             local f = r(mean)
             qui summ `outcome' [aw = `generate'_w] if `generate'_peer == 1 & `time' == `tt'
             local pm = r(mean)
+            local pv = cond(`npeers' == 1, 0, r(Var) * (r(N) - 1) / r(N))
+            qui summ `outcome' if `cand' & `time' == `tt'
+            local cv = cond(r(N) > 1, r(Var) * (r(N) - 1) / r(N), 0) + (r(mean) - `f')^2
             qui summ `outcome' if `samp' & `time' == `tt'
             local sd = r(sd)
-            matrix `BP' = nullmat(`BP') \ (`f', `pm', r(mean), cond(`sd' > 0 & `sd' < ., (`pm' - `f') / `sd', .))
+            local ok = (`sd' > 0 & `sd' < .)
+            matrix `BP' = nullmat(`BP') \ (`f', `pm', r(mean), cond(`ok', (`pm' - `f') / `sd', .), cond(`ok', sqrt(max(`pv', 0)) / `sd', .))
+            matrix `CP' = nullmat(`CP') \ (cond(`ok', `cv' / `sd'^2, .))
             local rn = substr("`outcome'", 1, 32 - strlen("`tt'")) + "`tt'"
             local bprows `bprows' `rn'
         }
         if "`bprows'" != "" {
             matrix rownames `BP' = `bprows'
-            matrix colnames `BP' = focal peers sample stddiff
-            if `nb' > 0 matrix `B' = `B' \ `BP'
-            else matrix `B' = `BP'
+            matrix colnames `BP' = focal peers sample stddiff spread
+            if `nb' > 0 {
+                matrix `B' = `B' \ `BP'
+                matrix `CV' = `CV' \ `CP'
+            }
+            else {
+                matrix `B' = `BP'
+                matrix `CV' = `CP'
+            }
             local nb = rowsof(`B')
             local brows `brows' `bprows'
         }
     }
 
+    * ---- similarity: the peers' mean, a typical peer, a typical candidate -------
+    * root mean squares over the rows of the balance table, in sample SDs
+    local simm = .
+    local simp = .
+    local simc = .
+    if `nb' > 0 {
+        tempname SIM
+        mata: _pp_sim("`B'", "`CV'", "`SIM'")
+        local simm = `SIM'[1, 1]
+        local simp = `SIM'[1, 2]
+        local simc = `SIM'[1, 3]
+    }
+
     * ---- checks on the result ----------------------------------------------
+    * not_closer: the peers are, one by one, no closer than the candidates are
+    * (nothing to say when every candidate is a peer with the same weight)
+    qui count if `cand' & `one'
+    if `simp' < . & `simc' < . & `ess' < r(N) - 1e-6 & `simp' >= `simc' {
+        local checklist `checklist' not_closer
+        local checktext `"`checktext' || a typical peer is no closer to the focal unit than a typical candidate (`: di %4.2f `simp'' against `: di %4.2f `simc'' SD per factor); the method did not choose similar units"'
+    }
     * support: how far the last peer is, against the typical candidate
     local kth = .
     local med = .
@@ -949,6 +1030,7 @@ program define _pp_core, rclass
     return local  outcome   "`outcome'"
     return local  focal     `"`focalid'"'
     return local  peers     `"`peerlist'"'
+    return local  peer_names `"`peernames'"'
     return local  generate  "`generate'"
     return local  name      "`name'"
     return local  note      `"`note'"'
@@ -987,6 +1069,9 @@ program define _pp_core, rclass
     return scalar lb        = `lb'
     return scalar ub        = `ub'
     return scalar level     = `level'
+    return scalar dist_mean = `simm'
+    return scalar dist_peer = `simp'
+    return scalar dist_cand = `simc'
     if "`path'" != "" | "`method'" == "trajectory" return scalar pathweight = `pathweight'
     if `panel' return scalar gap_time = `p1'
     return matrix prune  = `PR'
@@ -1130,7 +1215,7 @@ program define _pp_ledger, sclass
     qui gen int    pp_k = `k'
     qui gen double pp_caliper = cond(`caliper' > 0, `caliper', .)
     qui gen str11  pp_date = "`c(current_date)'"
-    qui gen str8   pp_version = "0.2.1"
+    qui gen str8   pp_version = "0.3.0"
     order `id' `name' `gen'_status pp_status_text pp_reason `gen'_rank `gen'_dist `gen'_w
     sort `gen'_status `gen'_rank `gen'_dist `id'
     label var pp_reason "why the unit has this status"
@@ -1550,6 +1635,10 @@ program define _pp_show
     local ub   = r(ub)
     local ess  = r(ess)
     local lev  = r(level)
+    local simm = r(dist_mean)
+    local simp = r(dist_peer)
+    local simc = r(dist_cand)
+    local nlist `"`r(peer_names)'"'
 
     di
     di as txt "peerpick: " as res "`method'" as txt " comparison group for " as res `"`focal'"' as txt " (`id')"
@@ -1561,6 +1650,7 @@ program define _pp_show
     else di
     if `"`rules'"' != "" di as txt "  pruning rules: " as res `"`rules'"'
     di as txt "  units: `ptext'"
+    _pp_wrap `"peers: `nlist'"'
     if `kth' < . & `med' < . {
         di as txt "  support: peer `k' is at distance " as res %6.3f `kth' as txt "; the median candidate is at " as res %6.3f `med'
     }
@@ -1581,17 +1671,22 @@ program define _pp_show
     * balance table
     if `haveB' {
         di
-        di as txt "  balance on the factors (std diff = (peer mean - focal) / sample SD)"
-        di as txt "  {hline 64}"
-        di as txt "  " %-20s "factor" %11s "focal" %11s "peers" %11s "sample" %10s "std diff"
-        di as txt "  {hline 64}"
+        di as txt "  balance on the factors (std diff = (peer mean - focal) / sample SD;"
+        di as txt "  spread = SD of the factor among the peers / sample SD)"
+        di as txt "  {hline 72}"
+        di as txt "  " %-20s "factor" %11s "focal" %11s "peers" %11s "sample" %10s "std diff" %8s "spread"
+        di as txt "  {hline 72}"
         local rn : rownames `B'
         local i 0
         foreach v of local rn {
             local ++i
-            di as txt "  " %-20s abbrev("`v'", 20) as res %11.3g `B'[`i',1] %11.3g `B'[`i',2] %11.3g `B'[`i',3] %10.2f `B'[`i',4]
+            di as txt "  " %-20s abbrev("`v'", 20) as res %11.3g `B'[`i',1] %11.3g `B'[`i',2] %11.3g `B'[`i',3] %10.2f `B'[`i',4] %8.2f `B'[`i',5]
         }
-        di as txt "  {hline 64}"
+        di as txt "  {hline 72}"
+        if `simp' < . {
+            di as txt "  distance from the focal unit, in SD per factor: peers' mean " as res %4.2f `simm' as txt ","
+            di as txt "  typical peer " as res %4.2f `simp' as txt ", typical candidate " as res %4.2f `simc'
+        }
     }
 
     * outcome gap
@@ -1650,7 +1745,7 @@ end
 
 
 * =====================================================================
-* subcommands : spec, placebo, stability.  All replay the last call.
+* subcommands : compare, spec, placebo, stability.  All replay the last call.
 * =====================================================================
 program define _pp_replay, sclass
     * returns the stored command line in s(cmd)
@@ -1669,13 +1764,13 @@ program define _pp_replay, sclass
     }
     if "`missv'" != "" {
         di as err "the variable(s) `missv' of the last peerpick call are no longer in memory;"
-        di as err "load the data again and rerun peerpick before peerpick spec, placebo, or stability"
+        di as err "load the data again and rerun peerpick before peerpick peers, compare, validate, spec, placebo, or stability"
         exit 459
     }
     _pp_sig `sv'
     if `"`s(sig)'"' != `"$PEERPICK_sig"' {
         di as err "the data in memory changed since the last peerpick call (in: `sv');"
-        di as err "rerun peerpick on these data before peerpick spec, placebo, or stability"
+        di as err "rerun peerpick on these data before peerpick peers, compare, validate, spec, placebo, or stability"
         exit 459
     }
     sreturn clear
@@ -1869,6 +1964,1052 @@ program define _pp_spec, rclass
     return scalar gap_min = `gmin'
     return scalar gap_max = `gmax'
     return scalar gap_base = `basegap'
+end
+
+* ---- compare: every method the call has the information for, side by side --
+program define _pp_compare, rclass
+    version 16
+    syntax [, METHods(string) WITH(varlist numeric) PRIor(varname numeric) ///
+        GRoup(varname numeric) BINs(integer 0) NCLusters(integer 0) ///
+        BALance GRID KEEP MATches(string asis) GRAPH SAVing(string asis) noDISPlay]
+    foreach x in methods with prior group bins nclusters balance grid keep matches graph saving display {
+        local c_`x' `"``x''"'
+    }
+    local all knn euclidean cem pscore predicted cluster entropy path growth both synth
+    if "`c_methods'" == "" local todo `all'
+    else {
+        local todo = lower("`c_methods'")
+        foreach m of local todo {
+            if !`: list m in all' {
+                di as err "methods(): `m' not recognized; choose from: `all'"
+                exit 198
+            }
+        }
+    }
+    _pp_replay
+    local base `"`s(cmd)'"'
+    qui _pp_core `base'
+    local focalid   `"`r(focal)'"'
+    local factors   `r(factors)'
+    local bmethod   `r(method)'
+    local bdist     `r(distance)'
+    local gen       `r(generate)'
+    local level     = r(level)
+
+    * the options of that call
+    local 0 `"`base'"'
+    syntax [varlist(default=none numeric)] [if] [in], ID(varname) FOCal(string) ///
+        [Method(string) K(integer 10) DISTance(string) STRata(varlist) ///
+         CALiper(real -1) Weights(numlist >0) OUTcome(varname numeric) ///
+         NAme(varname string) BINs(integer 4) GRoup(varname numeric) ///
+         NCLusters(integer 5) SEED(integer 20361) TIme(varname numeric) ///
+         PRE(numlist min=2 max=2 sort) POST(numlist min=2 max=2 sort) GROWth ///
+         PEERS(string asis) GENerate(name) REPLACE noDISPlay LEVel(cilevel) ///
+         TOLerance(real 1e-8) ITERate(integer 500) GRAPH SAVing(string asis) ///
+         EXCLude(string asis) DROPFactor(varlist) COVariance(string) ///
+         PATH(varlist numeric) PATHWeight(real 1) PRUne(string asis) ///
+         MINCell(integer 5) LEDger(string asis) noCHECKs FACTORSonly]
+    if "`time'" != "" {
+        di as err "peerpick compare works on data with one row per unit; for a panel, reshape the"
+        di as err "data wide and name the outcome's earlier columns in path() of the peerpick call"
+        exit 198
+    }
+    if "`factors'`path'" == "" {
+        di as err "peerpick compare needs factors (the varlist), path(), or both in the peerpick call"
+        exit 198
+    }
+    if "`c_group'" != "" local group `c_group'
+    if `c_bins' > 0      local bins `c_bins'
+    if `c_nclusters' > 0 local nclusters `c_nclusters'
+    local npath : word count `path'
+    local prior `c_prior'
+    if "`prior'" == "" & `npath' > 0 local prior : word `npath' of `path'
+    local cols `factors' `path'
+    local ncols : word count `cols'
+    if "`weights'" != "" & `: word count `weights'' != `: word count `factors'' local weights ""
+    foreach v of local c_with {
+        qui summ `v', meanonly
+        if r(min) < 0 {
+            di as err "with(): `v' has negative values; use a 0/1 marker or weights of zero or more"
+            exit 198
+        }
+    }
+    capture confirm variable `gen'_votes, exact
+    if !_rc {
+        if "`: char `gen'_votes[peerpick]'" == "" {
+            di as err "`gen'_votes already exists and was not made by peerpick compare; rename or drop it"
+            exit 110
+        }
+        drop `gen'_votes
+    }
+    * weights kept by an earlier compare are out of date once it runs again
+    foreach m of local all {
+        capture confirm variable `gen'_w_`m', exact
+        if !_rc {
+            if "`: char `gen'_w_`m'[peerpick]'" == "compare" drop `gen'_w_`m'
+            else if "`c_keep'" != "" {
+                di as err "`gen'_w_`m' already exists and was not made by peerpick compare; rename or drop it"
+                exit 110
+            }
+        }
+    }
+    if `"`c_matches'"' != "" {
+        _pp_fname, file(`c_matches')
+        local mfile `"`s(fname)'"'
+        local mext `s(ext)'
+        local mrep `s(replace)'
+        capture confirm new file `"`mfile'"'
+        if _rc & "`mrep'" == "" {
+            di as err `"matches(): `mfile' already exists or cannot be written; add ", replace" to overwrite it"'
+            exit cond(_rc == 602, 602, 603)
+        }
+    }
+
+    * every run starts from the units left by the call, so the pool is the same;
+    * the other rows stay in place, because k-means draws its start by position
+    tempvar row samp cand foc y
+    tempname C D V
+    qui gen double `row' = _n
+    preserve
+    qui gen byte `samp' = inlist(`gen'_status, 1, 2, 3, 4, 9, 11)
+    qui gen byte `cand' = inlist(`gen'_status, 2, 3, 9, 11)
+    qui gen byte `foc'  = `gen'_status == 1
+    qui count if `cand'
+    local npool = r(N)
+    local common id(`id') focal(`focalid') covariance(`covariance') generate(`gen') replace nodisplay nochecks
+    if "`covariance'" == "" local common id(`id') focal(`focalid') generate(`gen') replace nodisplay nochecks
+    if "`strata'" != ""     local common `common' strata(`strata')
+
+    local n 0
+    local names ""
+    local wvars ""
+    local votable ""
+    local notrun ""
+    local lack ""
+    local lackpath ""
+    local failed ""
+    * the call itself
+    local ++n
+    tempvar w`n'
+    qui gen double `w`n'' = cond(`gen'_peer == 1, `gen'_w, 0)
+    tempvar r`n'
+    qui gen double `r`n'' = `gen'_rank if `gen'_peer == 1
+    local lab`n' "`bmethod' (this call)"
+    local names `names' base
+    local wvars `wvars' `w`n''
+    if inlist("`bmethod'", "knn", "cem", "pscore", "predicted", "cluster") local votable `votable' `n'
+    * a method that would only repeat the call is not run again
+    local same ""
+    if `caliper' == -1 {
+        if "`bmethod'" == "knn" & "`path'" == "" local same = cond("`bdist'" == "euclidean", "euclidean", "knn")
+        if "`bmethod'" == "knn" & "`path'" != "" & "`factors'" != "" & "`growth'" == "" & "`bdist'" == "mahalanobis" local same both
+        if "`bmethod'" == "knn" & "`path'" != "" & "`factors'" == "" local same = cond("`growth'" == "", "path", "growth")
+        if "`bmethod'" == "pscore" & "`c_group'" == "" local same pscore
+        if "`bmethod'" == "cluster" & `c_nclusters' == 0 local same cluster
+        if "`bmethod'" == "cem" & `c_bins' == 0 local same cem
+        if "`bmethod'" == "entropy" local same entropy
+    }
+
+    foreach m of local todo {
+        if "`m'" == "`same'" continue
+        local why ""
+        if inlist("`m'", "knn", "euclidean", "cem", "pscore", "predicted", "cluster", "entropy", "both") & "`factors'" == "" local why "needs factors"
+        else if inlist("`m'", "path", "both") & `npath' < 1 local why "needs path()"
+        else if inlist("`m'", "growth", "synth") & `npath' < 2 local why "needs two or more path() columns"
+        else if "`m'" == "pscore" & "`group'" == "" local why "needs group()"
+        else if "`m'" == "predicted" & "`prior'" == "" local why "needs prior(), an earlier outcome"
+        if "`why'" != "" {
+            local notrun `"`notrun' || `m': `why'"'
+            if inlist("`m'", "path", "growth", "both", "synth") & `npath' == 0 local lackpath `lackpath' `m'
+            else local lack "`lack'; `m' `why'"
+            continue
+        }
+        local tag "`m'"
+        local ok 1
+        if "`m'" == "synth" {
+            tempvar ws
+            mata: _pp_synthwide("`path'", "`cand'", "`foc'", "`ws'", `tolerance', `iterate')
+        }
+        else {
+            _pp_mcmd, m(`m') samp(`samp') k(`k') factors(`factors') path(`path') pathweight(`pathweight') ///
+                weights(`weights') group(`group') prior(`prior') nclusters(`nclusters') seed(`seed') ///
+                tolerance(`tolerance') iterate(`iterate')
+            local cmd `"`s(cmd)'"'
+            if "`m'" == "cem" {
+                * coarsen until the focal unit's cell has a candidate
+                local ok 0
+                forvalues b = `bins'(-1)2 {
+                    capture qui _pp_core `cmd' bins(`b') `common'
+                    if !_rc {
+                        local ok 1
+                        local tag "cem, `b' bins"
+                        continue, break
+                    }
+                }
+                if !`ok' local why "the focal unit's cell is empty even with 2 bins"
+            }
+            else {
+                capture qui _pp_core `cmd' `common'
+                local rc = _rc
+                if `rc' {
+                    local ok 0
+                    local why "stopped with error `rc'"
+                    if "`m'" == "cluster" & `rc' == 2000 local why "the focal unit is alone in its cluster"
+                    if "`m'" == "pscore" & `rc' == 198 local why "the focal unit must have `group' == 1, and `group' must be 0/1"
+                    if "`m'" == "pscore" & inlist(`rc', 2000, 2001) {
+                        qui count if `cand' & `group' == 0
+                        local why = cond(r(N) == 0, "no candidate has `group' == 0", "the logit of `group' could not be fit; the factors may separate the two groups")
+                    }
+                }
+                else if "`m'" == "entropy" {
+                    if r(converged) == 0 {
+                        local ok 0
+                        local why "no weights reproduce the focal unit's factor values"
+                    }
+                }
+            }
+        }
+        if !`ok' {
+            local notrun `"`notrun' || `m': `why'"'
+            local failed `"`failed' || `m': `why'"'
+            continue
+        }
+        local ++n
+        tempvar w`n'
+        if "`m'" == "synth" qui gen double `w`n'' = `ws'
+        else qui gen double `w`n'' = cond(`gen'_peer == 1, `gen'_w, 0)
+        tempvar r`n'
+        if "`m'" == "synth" qui gen double `r`n'' = .
+        else qui gen double `r`n'' = `gen'_rank if `gen'_peer == 1
+        local lab`n' "`tag'"
+        local names `names' `m'
+        local wvars `wvars' `w`n''
+        if !inlist("`m'", "entropy", "synth") local votable `votable' `n'
+    }
+    local nm = `n'
+    * groups the analyst names
+    foreach v of local c_with {
+        qui count if `cand' & `v' > 0 & `v' < .
+        if r(N) == 0 {
+            local notrun `"`notrun' || `v': no candidate has a positive value"'
+            local failed `"`failed' || `v': no candidate has a positive value"'
+            continue
+        }
+        local ++n
+        tempvar w`n'
+        qui gen double `w`n'' = cond(`cand' & `v' > 0 & `v' < ., `v', 0)
+        tempvar r`n'
+        qui gen double `r`n'' = .
+        local lab`n' "`v'"
+        local names `names' `v'
+        local wvars `wvars' `w`n''
+    }
+    local ng = `n'
+    * the benchmark: every candidate, equally weighted
+    local ++n
+    tempvar w`n'
+    qui gen double `w`n'' = `cand'
+    local lab`n' "all candidates"
+    local names `names' all_candidates
+    local wvars `wvars' `w`n''
+
+    * ---- one yardstick for every group ------------------------------------------
+    qui keep if `samp'
+    mata: _pp_cmp("`cols'", "`wvars'", "`foc'", "`outcome'", `level', `ng', "`C'", "`D'", "ndist", "worst")
+    matrix rownames `C' = `names'
+    matrix colnames `C' = npeers ess dist_mean dist_peer worst_stddiff jaccard gap lb ub shared
+    matrix rownames `D' = `cols'
+    matrix colnames `D' = `names'
+    local typcand = `C'[`n', 4]
+
+    if "`outcome'" != "" {
+        qui summ `outcome' if `foc', meanonly
+        local focy = r(mean)
+    }
+
+    * how many methods picked each unit
+    tempvar votes
+    qui gen int `votes' = 0
+    local nv : word count `votable'
+    foreach i of local votable {
+        qui replace `votes' = `votes' + (`w`i'' > 0)
+    }
+    local need = max(2, ceil(`nv' / 2))
+    local pickids ""
+    local picktxt ""
+    local idstr = (substr("`: type `id''", 1, 3) == "str")
+    if `nv' >= 2 {
+        gsort -`votes' `id'
+        qui count if `votes' >= `need'
+        forvalues i = 1/`r(N)' {
+            if `idstr' local u = `id'[`i']
+            else local u = strtrim("`: di %18.0g `id'[`i']'")
+            if strpos(`"`u'"', " ") local pickids `"`pickids' `"`u'"'"'
+            else local pickids `"`pickids' `u'"'
+            local u2 `"`u'"'
+            if "`name'" != "" local u2 = `name'[`i']
+            local picktxt `"`picktxt'; `u2' (`=`votes'[`i']')"'
+        }
+        local picktxt = substr(`"`picktxt'"', 3, .)
+        local pickids : list retokenize pickids
+    }
+    * each unit's own distance and largest difference, on the same scale
+    tempvar ud uf us
+    mata: _pp_units("`cols'", "`foc'", "`ud'", "`uf'", "`us'")
+
+    * the grid: units by groups, for the units that some group picked
+    if "`c_grid'" != "" & "`c_display'" == "" {
+        tempvar show
+        qui gen byte `show' = 0
+        forvalues i = 1/`ng' {
+            if "`: word `i' of `names''" != "entropy" & "`lab`i''" != "entropy (this call)" qui replace `show' = 1 if `w`i'' > 0.0005
+        }
+        gsort -`show' -`votes' `ud' `id'
+        qui count if `show'
+        local nshow = r(N)
+        forvalues i = 1/`nshow' {
+            if "`name'" != "" local u`i' = `name'[`i']
+            else if `idstr' local u`i' = `id'[`i']
+            else local u`i' = strtrim("`: di %18.0g `id'[`i']'")
+            local ud`i' = `ud'[`i']
+            local uv`i' = `votes'[`i']
+        }
+        tempname GW
+        local wv1 ""
+        forvalues j = 1/`ng' {
+            local wv1 `wv1' `w`j''
+        }
+        mata: `GW' = _pp_gridw(st_data(., "`wv1'"))[1..`nshow', .]
+    }
+
+    * the file of matches: one row per group and peer
+    if `"`c_matches'"' != "" {
+        tempfile whole part
+        tempvar seq
+        qui save `whole'
+        forvalues i = 1/`ng' {
+            qui use `whole', clear
+            qui keep if `w`i'' > 0
+            qui count
+            qui gen int pp_groupno = `i'
+            local gl : word `i' of `names'
+            if `i' == 1 local gl "call"
+            qui gen str32 pp_group = "`gl'"
+            qui gen str32 pp_method = `"`lab`i''"'
+            qui summ `w`i'', meanonly
+            qui gen double pp_weight = `w`i'' / r(sum)
+            qui gen double `seq' = -round(pp_weight, 1e-9)
+            sort `seq' `r`i'' `ud' `id'
+            qui gen int pp_peerno = _n
+            if `i' > 1 qui append using `part'
+            qui save `part', replace
+        }
+        qui use `part', clear
+        qui gen str80 pp_focal = `"`focalid'"'
+        qui gen double pp_sddist = `ud'
+        qui gen str32 pp_farthest = `uf'
+        qui gen double pp_farsize = `us'
+        qui gen int pp_nmethods = `votes'
+        local ygap ""
+        if "`outcome'" != "" {
+            qui gen double pp_gap = `focy' - `outcome'
+            label var pp_gap "outcome of the focal unit minus outcome of the peer"
+            local ygap `outcome' pp_gap
+        }
+        local ycols : list outcome - cols
+        local fcols : list cols - outcome
+        sort pp_groupno pp_peerno
+        local ygap : list ygap - fcols
+        keep pp_focal pp_groupno pp_group pp_method pp_peerno `id' `name' pp_weight pp_sddist pp_farthest pp_farsize pp_nmethods `ygap' `fcols'
+        order pp_focal pp_groupno pp_group pp_method pp_peerno `id' `name' pp_weight pp_sddist pp_farthest pp_farsize pp_nmethods `ygap' `fcols'
+        label var pp_focal "focal unit"
+        label var pp_groupno "comparison group, in the order of the table"
+        label var pp_group "comparison group: a method, or a with() variable"
+        label var pp_method "comparison group, as the table prints it"
+        label var pp_peerno "order of the peer in its group: by weight, then by the method's rank"
+        label var pp_weight "weight of the peer; sums to 1 in each group"
+        label var pp_sddist "distance of the peer from the focal unit, SD per factor"
+        label var pp_farthest "factor on which the peer differs most"
+        label var pp_farsize "(peer - focal) / SD on that factor"
+        label var pp_nmethods "method runs, of `nv', that picked the unit"
+        label data "peerpick matches for `focalid'"
+        qui count
+        local nmatch = r(N)
+        if "`mext'" == ".csv" qui export delimited using `"`mfile'"', `mrep' nolabel
+        else qui save `"`mfile'"', `mrep'
+        qui use `whole', clear
+    }
+
+    * what goes back to the user's rows
+    local wback ""
+    if "`c_keep'" != "" {
+        forvalues i = 2/`nm' {
+            local wback `wback' `w`i''
+        }
+    }
+    mata: `V' = st_data(., tokens("`row' `votes' `wback'"))
+    restore
+    qui gen int `gen'_votes = .
+    mata: st_store(`V'[., 1], "`gen'_votes", `V'[., 2])
+    label var `gen'_votes "peerpick: number of the `nv' method runs that picked the unit"
+    char `gen'_votes[peerpick] compare
+    local kept ""
+    if "`c_keep'" != "" {
+        forvalues i = 2/`nm' {
+            local m : word `i' of `names'
+            qui gen double `gen'_w_`m' = .
+            mata: st_store(`V'[., 1], "`gen'_w_`m'", `V'[., `i' + 1])
+            label var `gen'_w_`m' "peerpick compare: weights of `lab`i''"
+            char `gen'_w_`m'[peerpick] compare
+            local kept `kept' `gen'_w_`m'
+        }
+    }
+    mata: mata drop `V'
+    local notrun = substr(`"`notrun'"', 5, .)
+
+    if "`outcome'" != "" {
+        tempname G
+        matrix `G' = `C'[1..`ng', 7]
+        mata: st_local("gmin", strofreal(min(st_matrix("`G'")), "%18.0g")); st_local("gmax", strofreal(max(st_matrix("`G'")), "%18.0g"))
+    }
+
+    if "`c_display'" == "" {
+        local wd = cond("`outcome'" == "", 67, 76)
+        * a gap that is zero apart from rounding prints as 0
+        if "`outcome'" != "" local gtiny = max(abs(`gmin'), abs(`gmax'), 1e-300) * 1e-6
+        di
+        di as txt "peerpick compare: " as res `ng' as txt " comparison group(s) for " as res `"`focalid'"' as txt " (`id'), " as res `ndist' as txt " distinct"
+        if "`factors'" != "" _pp_wrap "factors: `factors'"
+        if "`path'" != "" _pp_wrap "path: `path'"
+        di as txt "  {hline `wd'}"
+        di as txt "  " _col(29) " distance in SD   largest std diff"
+        di as txt "  " %-19s "group" %6s "peers" %7s "mean" %9s "typical" "   factor" _col(56) "size" _col(62) "overlap" _c
+        if "`outcome'" != "" di as txt %9s "gap"
+        else di
+        di as txt "  {hline `wd'}"
+        forvalues i = 1/`n' {
+            if `i' == `n' di as txt "  {hline `wd'}"
+            local star = cond(`i' < `n' & `C'[`i', 4] >= `typcand', "*", " ")
+            local wf : word `i' of `worst'
+            if "`wf'" == "." local wf ""
+            di as txt "  " %-19s abbrev("`lab`i''", 19) as res %6.0f `C'[`i', 1] %7.2f `C'[`i', 3] %9.2f `C'[`i', 4] "`star'" ///
+                as txt "  " %-9s abbrev("`wf'", 9) as res %6.2f `C'[`i', 5] %8.2f `C'[`i', 6] _c
+            if "`outcome'" != "" di as res %9.3g round(`C'[`i', 7], `gtiny')
+            else di
+        }
+        di as txt "  {hline `wd'}"
+        di as txt "  mean: distance from the focal unit to the peers' weighted mean, per factor"
+        di as txt "  typical: distance to a typical peer (root mean square over the peers)"
+        di as txt "  overlap: Jaccard index with the group from this call"
+        mata: st_local("anystar", strofreal(any(st_matrix("`C'")[1..`ng', 4] :>= `typcand')))
+        if `anystar' di as txt "  * a typical peer is no closer to the focal unit than a typical candidate"
+        while `"`failed'"' != "" {
+            gettoken bar failed : failed, parse("|")
+            local bar : list retokenize bar
+            if `"`bar'"' != "" & `"`bar'"' != "|" _pp_wrap `"no group from `bar'"'
+        }
+        if "`lackpath'" != "" {
+            local nlp : word count `lackpath'
+            local lackpath : subinstr local lackpath " " ", ", all
+            local lack "`lack'; `lackpath' need`=cond(`nlp' == 1, "s", "")' path()"
+        }
+        if "`lack'" != "" _pp_wrap "not run: `=substr("`lack'", 3, .)'"
+        if `nv' >= 2 {
+            if `"`picktxt'"' != "" _pp_wrap `"picked by at least `need' of `nv' method runs: `picktxt'"'
+            else di as txt "  no unit was picked by at least `need' of the `nv' method runs"
+        }
+        if "`outcome'" != "" {
+            local g1 = strtrim("`: di %9.3g round(`gmin', `gtiny')'")
+            local g2 = strtrim("`: di %9.3g round(`gmax', `gtiny')'")
+            _pp_wrap "gap runs from `g1' to `g2' across these groups; pick the method that fits the question before looking at this column"
+        }
+        di as txt "  runs that picked each unit are counted in " as res "`gen'_votes"
+        if "`kept'" != "" _pp_wrap "weights of each method are in: `kept'"
+        if `"`mfile'"' != "" di as txt `"  `nmatch' matches written to {bf:`mfile'}, one row per group and peer"'
+        di
+    }
+    if "`c_grid'" != "" & "`c_display'" == "" {
+        * units by groups, six groups to a panel
+        di as txt "  who picked whom: x = peer; a number is the weight where weights differ"
+        forvalues a = 1(6)`ng' {
+            local z = min(`a' + 5, `ng')
+            local wd = 31 + 8 * (`z' - `a' + 1)
+            di as txt "  {hline `wd'}"
+            di as txt "  " %-18s "unit" %7s "dist" %6s "runs" _c
+            forvalues i = `a'/`z' {
+                local h : word `i' of `names'
+                if "`h'" == "base" local h "call"
+                if "`h'" == "euclidean" local h "euclid"
+                if "`h'" == "predicted" local h "predict"
+                di as txt %8s abbrev("`h'", 7) _c
+            }
+            di _n as txt "  {hline `wd'}"
+            forvalues r = 1/`nshow' {
+                di as txt "  " %-18s abbrev(`"`u`r''"', 18) as res %7.2f `ud`r'' %6.0f `uv`r'' _c
+                forvalues i = `a'/`z' {
+                    mata: st_local("cell", _pp_cell(`GW'[`r', `i']))
+                    di as res %8s "`cell'" _c
+                }
+                di
+            }
+            di as txt "  {hline `wd'}"
+        }
+        di as txt "  dist: distance of the unit from the focal unit, SD per factor"
+        if `: list posof "entropy" in names' di as txt "  units that only entropy balancing weights are not listed"
+        di
+        mata: mata drop `GW'
+    }
+    if "`c_balance'" != "" & "`c_display'" == "" {
+        * standardized differences, factors by groups, seven groups to a panel
+        di as txt "  standardized differences: (peers' mean - focal) / SD"
+        forvalues a = 1(7)`n' {
+            local z = min(`a' + 6, `n')
+            local wd = 14 + 9 * (`z' - `a' + 1)
+            di as txt "  {hline `wd'}"
+            di as txt "  " %-14s "factor" _c
+            forvalues i = `a'/`z' {
+                local h : word `i' of `names'
+                if "`h'" == "base" local h "call"
+                if "`h'" == "all_candidates" local h "all"
+                di as txt %9s abbrev("`h'", 8) _c
+            }
+            di _n as txt "  {hline `wd'}"
+            forvalues j = 1/`ncols' {
+                local h : word `j' of `cols'
+                di as txt "  " %-14s abbrev("`h'", 13) _c
+                forvalues i = `a'/`z' {
+                    di as res %9.2f `D'[`j', `i'] _c
+                }
+                di
+            }
+            di as txt "  {hline `wd'}"
+        }
+        di
+    }
+    if "`c_graph'" != "" {
+        preserve
+        qui clear
+        qui svmat double `C', names(col)
+        qui gen int pos = _N + 1 - _n
+        local yl ""
+        forvalues i = 1/`n' {
+            local yl `"`yl' `=`n' + 1 - `i'' "`lab`i''""'
+        }
+        local sv ""
+        if `"`c_saving'"' != "" local sv saving(`c_saving')
+        if "`outcome'" != "" {
+            twoway (rcap lb ub pos, horizontal lcolor("190 190 190")) ///
+                   (scatter pos gap, msymbol(O) mcolor("12 85 165")), ///
+                xline(0, lcolor(gs10)) ylabel(`yl', angle(0) labsize(small) nogrid) ytitle("") ///
+                xtitle("focal minus peers") legend(off) title("The gap by comparison group", size(medsmall)) ///
+                note("bars: peer-spread intervals", size(vsmall)) `sv'
+        }
+        else {
+            twoway (rspike dist_mean dist_peer pos, horizontal lcolor("190 190 190")) ///
+                   (scatter pos dist_mean, msymbol(Oh) mcolor("12 85 165")) ///
+                   (scatter pos dist_peer, msymbol(O) mcolor("12 85 165")), ///
+                xline(`typcand', lpattern(dash) lcolor("242 104 82")) ///
+                ylabel(`yl', angle(0) labsize(small) nogrid) ytitle("") xscale(range(0)) ///
+                xtitle("distance from the focal unit, SD per factor") ///
+                legend(order(2 "peers' mean" 3 "typical peer") rows(1) size(small) position(6)) ///
+                title("How close is each comparison group?", size(medsmall)) ///
+                note("dashed line: a typical candidate", size(vsmall)) `sv'
+        }
+        restore
+    }
+    return matrix compare = `C'
+    return matrix stddiff = `D'
+    return scalar n_groups   = `ng'
+    return scalar n_distinct = `ndist'
+    return scalar n_votes    = `nv'
+    return scalar dist_cand  = `typcand'
+    if "`outcome'" != "" {
+        return scalar gap_min = `gmin'
+        return scalar gap_max = `gmax'
+    }
+    if `"`mfile'"' != "" {
+        return local matches `"`mfile'"'
+        return scalar n_matches = `nmatch'
+    }
+    return local kept "`kept'"
+    return local common  `"`pickids'"'
+    return local worst_factor "`worst'"
+    return local not_run `"`notrun'"'
+end
+
+* the peerpick command that runs method m on the rows in samp: s(cmd)
+* (cem needs bins() added; pscore, predicted and the path methods need their input)
+program define _pp_mcmd, sclass
+    version 16
+    syntax, m(string) samp(varname) k(integer) [factors(string) path(string) pathweight(string) ///
+        weights(string) group(string) prior(string) nclusters(string) seed(string) ///
+        tolerance(string) iterate(string)]
+    local wt ""
+    if "`weights'" != "" local wt weights(`weights')
+    if "`m'" == "knn"        local cmd `factors' if `samp', method(knn) k(`k')
+    if "`m'" == "euclidean"  local cmd `factors' if `samp', method(knn) distance(euclidean) k(`k') `wt'
+    if "`m'" == "cem"        local cmd `factors' if `samp', method(cem) k(`k')
+    if "`m'" == "pscore"     local cmd `factors' if `samp', method(pscore) group(`group') k(`k')
+    if "`m'" == "predicted"  local cmd `factors' if `samp', method(predicted) outcome(`prior') k(`k')
+    if "`m'" == "cluster"    local cmd `factors' if `samp', method(cluster) nclusters(`nclusters') seed(`seed')
+    if "`m'" == "entropy"    local cmd `factors' if `samp', method(entropy) tolerance(`tolerance') iterate(`iterate')
+    if "`m'" == "path"       local cmd if `samp', method(knn) path(`path') k(`k')
+    if "`m'" == "growth"     local cmd if `samp', method(knn) path(`path') growth k(`k')
+    if "`m'" == "both"       local cmd `factors' if `samp', method(knn) path(`path') pathweight(`pathweight') k(`k')
+    sreturn local cmd `"`cmd'"'
+end
+
+* ---- validate: how well do each method's peers predict the other units? --------
+* every candidate is the focal unit in turn. The real focal unit takes no part,
+* neither as a focal unit nor as a peer, so its outcome is never used.
+program define _pp_validate, rclass
+    version 16
+    syntax [, OUTcome(varname numeric) K(numlist integer >0 sort) METHods(string) ///
+        PRIor(varname numeric) GRoup(varname numeric) BINs(integer 0) NCLusters(integer 0) ///
+        MAXunits(integer 200) noDISPlay]
+    foreach x in outcome k methods prior group bins nclusters maxunits display {
+        local c_`x' `"``x''"'
+    }
+    local all knn euclidean cem pscore predicted cluster entropy path growth both synth
+    if "`c_methods'" == "" local todo knn euclidean cem pscore predicted cluster path growth both synth
+    else {
+        local todo = lower("`c_methods'")
+        foreach m of local todo {
+            if !`: list m in all' {
+                di as err "methods(): `m' not recognized; choose from: `all'"
+                exit 198
+            }
+        }
+    }
+    if `c_maxunits' < 10 {
+        di as err "maxunits() must be 10 or more"
+        exit 198
+    }
+    _pp_replay
+    local base `"`s(cmd)'"'
+    qui _pp_core `base'
+    local focalid `"`r(focal)'"'
+    local factors `r(factors)'
+    local gen     `r(generate)'
+    local 0 `"`base'"'
+    syntax [varlist(default=none numeric)] [if] [in], ID(varname) FOCal(string) ///
+        [K(integer 10) STRata(varlist) Weights(numlist >0) OUTcome(varname numeric) ///
+         BINs(integer 4) GRoup(varname numeric) NCLusters(integer 5) SEED(integer 20361) ///
+         TIme(varname numeric) TOLerance(real 1e-8) ITERate(integer 500) ///
+         COVariance(string) PATH(varlist numeric) PATHWeight(real 1) *]
+    if "`time'" != "" {
+        di as err "peerpick validate works on data with one row per unit; for a panel, reshape the"
+        di as err "data wide and name the outcome's earlier columns in path() of the peerpick call"
+        exit 198
+    }
+    if "`factors'`path'" == "" {
+        di as err "peerpick validate needs factors (the varlist), path(), or both in the peerpick call"
+        exit 198
+    }
+    if "`c_outcome'" != "" local outcome `c_outcome'
+    if "`outcome'" == "" {
+        di as err "peerpick validate needs an outcome to predict: outcome() here or in the peerpick call"
+        exit 198
+    }
+    if `: list outcome in factors' | `: list outcome in path' {
+        di as err "`outcome' is one of the factors or path() columns, so the peers are chosen on it;"
+        di as err "name an outcome that the call does not use"
+        exit 198
+    }
+    if "`c_group'" != "" local group `c_group'
+    if `c_bins' > 0      local bins `c_bins'
+    if `c_nclusters' > 0 local nclusters `c_nclusters'
+    if "`c_k'" == "" local ks `k'
+    else local ks `c_k'
+    local ks : list uniq ks
+    local kmax : word `: word count `ks'' of `ks'
+    local npath : word count `path'
+    local prior `c_prior'
+    if "`prior'" == "" & `npath' > 0 local prior : word `npath' of `path'
+    if "`weights'" != "" & `: word count `weights'' != `: word count `factors'' local weights ""
+
+    preserve
+    tempvar samp cand foc ud uf us g ord ws mine near
+    tempname E H R
+    * the scale of the distance to the focal unit is that of the call
+    qui keep if inlist(`gen'_status, 1, 2, 3, 4, 9, 11)
+    qui gen byte `foc' = `gen'_status == 1
+    mata: _pp_units("`factors' `path'", "`foc'", "`ud'", "`uf'", "`us'")
+    qui drop if `foc' | `outcome' >= .
+    qui gen byte `samp' = 1
+    qui gen byte `cand' = inlist(`gen'_status, 2, 3, 9, 11)
+    qui count if `cand'
+    local nc = r(N)
+    if `nc' < 10 {
+        di as err "only `nc' candidate(s) with a value of `outcome'; peerpick validate needs at least 10"
+        restore
+        exit 2001
+    }
+    gsort -`cand' `ud' `id'
+    qui gen long `ord' = _n
+    local nu = min(`nc', `c_maxunits')
+    local nnear = max(10, ceil(`nu' / 4))
+    local idstr = (substr("`: type `id''", 1, 3) == "str")
+    forvalues i = 1/`nu' {
+        if `idstr' local u`i' = `id'[`i']
+        else local u`i' = strtrim("`: di %18.0g `id'[`i']'")
+    }
+    qui summ `outcome' if `cand', meanonly
+    local tot = r(sum)
+
+    * which methods have what they need
+    local run ""
+    local notrun ""
+    foreach m of local todo {
+        local why ""
+        if inlist("`m'", "knn", "euclidean", "cem", "pscore", "predicted", "cluster", "entropy", "both") & "`factors'" == "" local why "needs factors"
+        else if inlist("`m'", "path", "both") & `npath' < 1 local why "needs path()"
+        else if inlist("`m'", "growth", "synth") & `npath' < 2 local why "needs two or more path() columns"
+        else if "`m'" == "pscore" & "`group'" == "" local why "needs group()"
+        else if "`m'" == "predicted" & "`prior'" == "" local why "needs prior(), an earlier outcome"
+        else if "`m'" == "predicted" & "`prior'" == "`outcome'" local why "prior() is the outcome itself"
+        if "`why'" == "" local run `run' `m'
+        else local notrun `"`notrun' || `m': `why'"'
+    }
+    if "`run'" == "" {
+        di as err "no method can be checked: `=substr(`"`notrun'"', 5, .)'"
+        restore
+        exit 198
+    }
+    if "`group'" != "" qui gen byte `g' = `group'
+    local common id(`id') generate(`gen') replace nodisplay nochecks
+    if "`covariance'" != "" local common `common' covariance(`covariance')
+    if "`strata'" != ""     local common `common' strata(`strata')
+
+    * columns of the error matrix: method by k (cluster, entropy, synth have no k)
+    local cols ""
+    foreach m of local run {
+        if inlist("`m'", "cluster", "entropy", "synth") local cols `cols' `m'_0
+        else {
+            foreach kk of local ks {
+                local cols `cols' `m'_`kk'
+            }
+        }
+    }
+    local nm : word count `cols'
+    matrix `E' = J(`nu', `nm' + 1, .)
+    qui gen byte `mine' = 0
+    qui gen byte `near' = 0
+    if "`c_display'" == "" di as txt _n "peerpick validate: `nu' units, `: word count `run'' method(s) " _c
+    forvalues i = 1/`nu' {
+        if "`c_display'" == "" & mod(`i', max(1, ceil(`nu' / 20))) == 0 di as txt "." _c
+        qui replace `mine' = `ord' == `i'
+        qui summ `outcome' if `mine', meanonly
+        local yi = r(mean)
+        matrix `E'[`i', `nm' + 1] = `yi' - (`tot' - `yi') / (`nc' - 1)
+        local uu : subinstr local u`i' `"""' "", all
+        foreach m of local run {
+            local ok 0
+            if "`m'" == "synth" {
+                capture drop `ws'
+                qui replace `near' = `cand' & !`mine'
+                capture mata: _pp_synthwide("`path'", "`near'", "`mine'", "`ws'", `tolerance', `iterate')
+                if !_rc {
+                    qui summ `outcome' [aw = `ws'] if `ws' > 0 & `ws' < ., meanonly
+                    if r(N) > 0 matrix `E'[`i', `: list posof "synth_0" in cols'] = `yi' - r(mean)
+                }
+                continue
+            }
+            local gv `group'
+            if "`m'" == "pscore" {
+                * as if the unit belonged to the group, as the focal unit does
+                qui replace `g' = cond(`mine', 1, `group')
+                local gv `g'
+            }
+            _pp_mcmd, m(`m') samp(`samp') k(`kmax') factors(`factors') path(`path') pathweight(`pathweight') ///
+                weights(`weights') group(`gv') prior(`prior') nclusters(`nclusters') seed(`seed') ///
+                tolerance(`tolerance') iterate(`iterate')
+            local cmd `"`s(cmd)'"'
+            if "`m'" == "cem" {
+                forvalues b = `bins'(-1)2 {
+                    capture qui _pp_core `cmd' bins(`b') focal(`uu') `common'
+                    if !_rc {
+                        local ok 1
+                        continue, break
+                    }
+                }
+            }
+            else {
+                capture qui _pp_core `cmd' focal(`uu') `common'
+                local ok = !_rc
+                if `ok' & "`m'" == "entropy" local ok = r(converged) != 0
+            }
+            if !`ok' continue
+            if inlist("`m'", "cluster", "entropy") {
+                qui summ `outcome' [aw = `gen'_w] if `gen'_peer == 1, meanonly
+                matrix `E'[`i', `: list posof "`m'_0" in cols'] = `yi' - r(mean)
+            }
+            else {
+                * peers are nested in k, so the ranks give every k from one run
+                foreach kk of local ks {
+                    qui summ `outcome' if `gen'_peer == 1 & `gen'_rank <= `kk', meanonly
+                    matrix `E'[`i', `: list posof "`m'_`kk'" in cols'] = `yi' - r(mean)
+                }
+            }
+        }
+    }
+    restore
+    qui _pp_core `base'
+    mata: _pp_valid("`E'", `nnear', "`R'")
+    matrix rownames `R' = `cols' all_candidates
+    matrix colnames `R' = n rmse relative near closer
+    matrix colnames `E' = `cols' all_candidates
+    local notrun = substr(`"`notrun'"', 5, .)
+
+    if "`c_display'" == "" {
+        di _n
+        _pp_wrap "how well do the peers' means predict `outcome'? Each candidate is the focal unit in turn. `focalid' takes no part, so its own value is not used."
+        if `nu' < `nc' _pp_wrap "units: the `nu' of `nc' candidates nearest to `focalid'; maxunits() changes this"
+        di as txt "  {hline 66}"
+        di as txt "  " %-18s "method" %5s "k" %8s "units" %12s "error" %11s "relative" %10s "near" 
+        di as txt "  {hline 66}"
+        forvalues j = 1/`=`nm' + 1' {
+            if `j' > `nm' {
+                di as txt "  {hline 66}"
+                local lab "all candidates"
+                local kk ""
+            }
+            else {
+                local c : word `j' of `cols'
+                local kk = substr("`c'", strrpos("`c'", "_") + 1, .)
+                local lab = substr("`c'", 1, strrpos("`c'", "_") - 1)
+                if "`kk'" == "0" local kk ""
+            }
+            di as txt "  " %-18s "`lab'" as res %5s "`kk'" %8.0f `R'[`j', 1] %12.4g `R'[`j', 2] %11.2f `R'[`j', 3] %10.2f `R'[`j', 4]
+        }
+        di as txt "  {hline 66}"
+        _pp_wrap "error: root mean square of (unit - its peers' mean), in units of `outcome'"
+        _pp_wrap "relative: that error over the error of the mean of all candidates, for the same units; below 1 means the peers predict better than the overall mean"
+        _pp_wrap "near: relative, for the `nnear' units nearest to `focalid'"
+        if `"`notrun'"' != "" {
+            local rest `"`notrun'"'
+            local line ""
+            while `"`rest'"' != "" {
+                gettoken bar rest : rest, parse("|")
+                local bar : list retokenize bar
+                if `"`bar'"' != "" & `"`bar'"' != "|" local line `"`line'; `bar'"'
+            }
+            _pp_wrap `"not checked: `=substr(`"`line'"', 3, .)'"'
+        }
+        di
+    }
+    return matrix validate = `R'
+    return matrix errors   = `E'
+    return scalar n_units  = `nu'
+    return scalar n_near   = `nnear'
+    return scalar N_pool   = `nc'
+    local units ""
+    forvalues i = 1/`nu' {
+        if strpos(`"`u`i''"', " ") local units `"`units' `"`u`i''"'"'
+        else local units `"`units' `u`i''"'
+    }
+    return local units `"`=strtrim(`"`units'"')'"'
+    return local outcome "`outcome'"
+    return local not_run `"`notrun'"'
+end
+
+* a file name with , replace: s(fname) s(ext) s(replace); .dta unless .csv
+program define _pp_fname, sclass
+    version 16
+    syntax, file(string asis)
+    gettoken fname lopts : file, parse(",")
+    local fname = strtrim(`"`fname'"')
+    local lopts : subinstr local lopts "," ""
+    local lopts = strtrim(lower(`"`lopts'"'))
+    if !inlist(`"`lopts'"', "", "replace") {
+        di as err `"`lopts' not allowed after the file name; the only suboption is replace"'
+        exit 198
+    }
+    local ext = lower(substr(`"`fname'"', -4, .))
+    if !inlist("`ext'", ".csv", ".dta") {
+        local fname `"`fname'.dta"'
+        local ext ".dta"
+    }
+    sreturn local fname `"`fname'"'
+    sreturn local ext "`ext'"
+    sreturn local replace "`lopts'"
+end
+
+* ---- peers: each peer beside the focal unit ---------------------------------
+program define _pp_peers, rclass
+    version 16
+    syntax [, VALues MUTual noDISPlay]
+    local c_display `display'
+    local c_values `values'
+    local c_mutual `mutual'
+    _pp_replay
+    local base `"`s(cmd)'"'
+    qui _pp_core `base'
+    local focalid `"`r(focal)'"'
+    local cols    `r(factors)'
+    if "`r(method)'" != "synth" local cols `cols' `r(path)'
+    local gen     `r(generate)'
+    local id      `r(id)'
+    local name    `r(name)'
+    local outcome `r(outcome)'
+    local method  `r(method)'
+    local gtime = r(gap_time)
+    local np = r(k)
+    local plist `"`r(peers)'"'
+    local 0 `"`base'"'
+    syntax [varlist(default=none numeric)] [if] [in] [, TIme(varname numeric) *]
+    local ncols : word count `cols'
+
+    * mutual: is the focal unit among the peers that each peer's own call picks?
+    local mlist ""
+    local nmut = .
+    if "`c_mutual'" != "" {
+        if inlist("`method'", "entropy", "synth", "list") {
+            di as err "mutual asks whether each peer would pick the focal unit in turn; it does not"
+            di as err "apply to method(`method')"
+            exit 198
+        }
+        local idstr = (substr("`: type `id''", 1, 3) == "str")
+        local nmut 0
+        foreach p of local plist {
+            _pp_rebuild, cmd(`"`base'"') drop(focal exclude) add(`"focal(`p')"')
+            local cmd2 `"`s(cmd)'"'
+            if "`method'" == "pscore" {
+                di as err "mutual does not apply to method(pscore): the peers are outside the group"
+                di as err "the score models, so the method cannot be run for them"
+                exit 198
+            }
+            capture qui _pp_core `cmd2'
+            if _rc local mm .
+            else {
+                if `idstr' qui count if `id' == `"`focalid'"' & `gen'_peer == 1
+                else qui count if `id' == `focalid' & `gen'_peer == 1
+                local mm = r(N) > 0
+                local nmut = `nmut' + `mm'
+            }
+            local mlist `mlist' `mm'
+        }
+        qui _pp_core `base'
+    }
+
+    preserve
+    qui keep if inlist(`gen'_status, 1, 2, 3, 4, 9, 11)
+    if "`time'" != "" qui keep if `time' == `gtime'
+    tempvar foc ud uf us u seq
+    tempname T M
+    qui gen byte `foc' = `gen'_status == 1
+    if `ncols' > 0 mata: _pp_units("`cols'", "`foc'", "`ud'", "`uf'", "`us'")
+    else {
+        qui gen double `ud' = .
+        qui gen str1 `uf' = ""
+        qui gen double `us' = .
+    }
+    qui keep if `foc' | `gen'_peer == 1
+    qui gen double `seq' = cond(`foc', 0, cond(`gen'_rank < ., `gen'_rank, 1e9))
+    sort `seq' `id'
+    if "`name'" != "" qui gen str244 `u' = `name'
+    else if substr("`: type `id''", 1, 3) == "str" qui gen str244 `u' = `id'
+    else qui gen str244 `u' = strtrim(string(`id', "%18.0g"))
+    local N = _N
+    local worst ""
+    forvalues i = 2/`N' {
+        local wf = `uf'[`i']
+        local worst `worst' `=cond("`wf'" == "", ".", "`wf'")'
+    }
+    tempvar yy
+    if "`outcome'" != "" qui gen double `yy' = `outcome'
+    else qui gen double `yy' = .
+    mata: st_matrix("`T'", st_data((2, `N'), "`gen'_rank `gen'_w `gen'_dist `ud' `us' `yy'"))
+    matrix colnames `T' = rank weight dist sddist farsize outcome
+    qui summ `yy' [aw = `gen'_w] if `gen'_peer == 1, meanonly
+    local ym = r(mean)
+
+    if "`c_display'" == "" {
+        di
+        di as txt "peerpick peers: " as res `np' as txt " comparison unit(s) for " as res `"`focalid'"' as txt " (`id'), method " as res "`method'"
+        if "`time'" != "" di as txt "  values at `time' = `gtime'"
+        local wd = cond("`outcome'" == "", 64, 75)
+        di as txt "  {hline `wd'}"
+        di as txt "  " %-22s "unit" %6s "rank" %9s "weight" %9s "dist" "   " %-9s "farthest" %6s "size" _c
+        if "`outcome'" != "" di as txt %11s abbrev("`outcome'", 10)
+        else di
+        di as txt "  {hline `wd'}"
+        forvalues i = 1/`N' {
+            di as txt "  " %-22s abbrev(`u'[`i'], 22) _c
+            if `i' == 1 di as txt %6s "focal" _col(65) _c
+            else di as res %6.0f `gen'_rank[`i'] %9.3f `gen'_w[`i'] %9.2f `ud'[`i'] "   " %-9s abbrev(`uf'[`i'], 9) %6.2f `us'[`i'] _c
+            if "`outcome'" != "" di as res %11.3g `yy'[`i']
+            else di
+        }
+        if "`outcome'" != "" di as txt "  peers' weighted mean" as res _col(65) %11.3g `ym'
+        di as txt "  {hline `wd'}"
+        if "`c_mutual'" != "" {
+            local yes ""
+            forvalues i = 2/`N' {
+                if "`: word `=`i' - 1' of `mlist''" == "1" local yes `"`yes'; `=`u'[`i']'"'
+            }
+            local yes = cond("`yes'" == "", "none", substr(`"`yes'"', 3, .))
+            _pp_wrap `"mutual: `nmut' of the `np' would pick the focal unit in turn: `yes'"'
+        }
+        if `ncols' > 0 {
+            di as txt "  dist: distance from the focal unit, SD per factor; farthest: the factor on"
+            di as txt "  which the peer differs most, with (peer - focal) / SD as its size;"
+            di as txt "  rank: by the method's own distance, or by weight when weights differ"
+        }
+        di
+        if "`c_values'" != "" & `ncols' > 0 {
+            forvalues a = 1(5)`ncols' {
+                local z = min(`a' + 4, `ncols')
+                local wd = 22 + 11 * (`z' - `a' + 1)
+                di as txt "  {hline `wd'}"
+                di as txt "  " %-22s "unit" _c
+                forvalues j = `a'/`z' {
+                    di as txt %11s abbrev("`: word `j' of `cols''", 10) _c
+                }
+                di _n as txt "  {hline `wd'}"
+                forvalues i = 1/`N' {
+                    di as txt "  " %-22s abbrev(`u'[`i'], 22) _c
+                    forvalues j = `a'/`z' {
+                        local v : word `j' of `cols'
+                        di as res %11.3g `v'[`i'] _c
+                    }
+                    di
+                    if `i' == 1 di as txt "  {hline `wd'}"
+                }
+                di as txt "  {hline `wd'}"
+                di as txt "  " %-22s "peers' weighted mean" _c
+                forvalues j = `a'/`z' {
+                    local v : word `j' of `cols'
+                    qui summ `v' [aw = `gen'_w] if `gen'_peer == 1, meanonly
+                    di as res %11.3g r(mean) _c
+                }
+                di _n
+            }
+        }
+    }
+    restore
+    return matrix table = `T'
+    return scalar k = `np'
+    return local farthest "`worst'"
+    if "`c_mutual'" != "" {
+        return scalar n_mutual = `nmut'
+        return local mutual "`mlist'"
+    }
+    return local peers `"`plist'"'
+    return local focal `"`focalid'"'
+end
+
+* print a line indented by two, broken at spaces to fit 79 columns
+program define _pp_wrap
+    version 16
+    args text
+    local i 1
+    local part : piece 1 74 of `"`text'"', nobreak
+    while `"`part'"' != "" {
+        di as txt "  `=cond(`i' == 1, "", "  ")'" as res `"`part'"'
+        local ++i
+        local part : piece `i' 74 of `"`text'"', nobreak
+    }
 end
 
 * ---- placebo: every unit in the sample as the focal --------------------------------
@@ -2439,6 +3580,8 @@ real colvector _pp_nnls(real matrix A, real colvector b, real scalar tol, real s
         idx = selectindex(P :== 0)
         if (rows(idx) == 0) break
         if (max(w[idx]) <= tol) break
+        // as many donors as equations fit b exactly; one more has no unique solution
+        if (sum(P) >= rows(A)) break
         jmax = idx[selectindex(w[idx] :== max(w[idx]))[1]]
         P[jmax] = 1
         inner = 0
@@ -2550,6 +3693,203 @@ void _pp_postgap(string scalar P, real scalar p1, string scalar gname, string sc
     }
     st_numscalar(gname, mean(g))
     st_numscalar(rname, sqrt(mean(g :^ 2)))
+}
+
+// synthetic-control weights on wide path columns (one row per unit)
+void _pp_synthwide(string scalar path, string scalar cand, string scalar focal,
+                   string scalar wname, real scalar tol, real scalar maxit)
+{
+    real matrix A
+    real colvector idx, b, w
+    real scalar scale, big
+
+    idx = selectindex(st_data(., cand) :== 1)
+    A = st_data(idx, path)'
+    b = st_data(selectindex(st_data(., focal) :== 1), path)[1, .]'
+    scale = max(abs(b)); if (scale == 0 | scale == .) scale = 1
+    big = 1000 * scale
+    w = _pp_nnls(A \ J(1, cols(A), big), b \ big, tol, maxit)
+    if (sum(w) > 0) w = w / sum(w)
+    w = w :* (w :> 1e-8)
+    (void) st_addvar("double", wname)
+    st_store(., wname, J(st_nobs(), 1, 0))
+    st_store(idx, wname, w)
+}
+
+// one row per comparison group, every group on the same scale: number of
+// peers, effective number, distance of the weighted mean, of a typical peer,
+// largest standardized difference, Jaccard index with the first group, and
+// the gap with its peer-spread interval; dout gets the standardized
+// differences, factors by groups.  The data hold the units of the call.
+void _pp_cmp(string scalar vars, string scalar wvars, string scalar focal,
+             string scalar y, real scalar level, real scalar ng,
+             string scalar out, string scalar dout, string scalar ndname,
+             string scalar wname)
+{
+    real matrix X, W, R, U, D
+    string rowvector vn, wn
+    real rowvector sd, m, x0
+    real colvector w, p, yv, ok, b
+    real scalar i, n, fy, py, s, ess, t
+
+    X = st_data(., vars)
+    W = st_data(., wvars)
+    p = selectindex(st_data(., focal) :== 1)[1]
+    sd = sqrt(diagonal(variance(X)))'
+    ok = selectindex((sd :> 0) :& (sd :< .))
+    x0 = X[p, .]
+    if (length(ok) > 0) X = (X[., ok] :- x0[ok]) :/ sd[ok]
+    if (y != "") {
+        yv = st_data(., y)
+        fy = yv[p]
+    }
+    R = J(cols(W), 10, .)
+    vn = tokens(vars)
+    wn = J(1, cols(W), ".")
+    D = J(length(vn), cols(W), .)
+    b = W[., 1] :> 0
+    for (i = 1; i <= cols(W); i++) {
+        p = selectindex(W[., i] :> 0)
+        n = length(p)
+        w = W[p, i] / sum(W[p, i])
+        ess = 1 / sum(w :^ 2)
+        R[i, 1] = n
+        R[i, 2] = ess
+        if (length(ok) > 0) {
+            m = w' * X[p, .]
+            D[ok, i] = m'
+            R[i, 3] = sqrt(mean((m :^ 2)'))
+            R[i, 4] = sqrt(mean((w' * (X[p, .] :^ 2))'))
+            R[i, 5] = max(abs(m))
+            t = selectindex(abs(m) :== R[i, 5])[1]
+            R[i, 5] = m[t]
+            wn[i] = vn[ok[t]]
+        }
+        R[i, 6] = sum(b :& (W[., i] :> 0)) / sum(b :| (W[., i] :> 0))
+        // the weight two groups share: 1 if the same, 0 if disjoint
+        R[i, 10] = sum(rowmin((W[., 1] / sum(W[., 1]), W[., i] / sum(W[., i]))))
+        if (y != "") {
+            py = sum(w :* yv[p])
+            R[i, 7] = fy - py
+            if (n > 1) {
+                s = sqrt(sum(w :* (yv[p] :- py) :^ 2) * n / (n - 1)) / sqrt(ess)
+                t = invttail(max((ess - 1, 1)), (100 - level) / 200)
+                R[i, 8] = R[i, 7] - t * s
+                R[i, 9] = R[i, 7] + t * s
+            }
+        }
+    }
+    st_matrix(out, R)
+    st_matrix(dout, D)
+    st_local(wname, invtokens(wn))
+    U = W[., 1..ng]
+    U = round(U :/ colsum(U), 1e-9)
+    st_local(ndname, strofreal(rows(uniqrows(U'))))
+}
+
+// errors by method: count, root mean square, ratio to the all-candidates mean on
+// the same units, the same ratio for the first nn units, and the share of units
+// (ties count half) for which the method is closer than that mean
+void _pp_valid(string scalar en, real scalar nn, string scalar out)
+{
+    real matrix E, R
+    real colvector p, q, a, b
+    real scalar j, J
+
+    E = st_matrix(en)
+    J = cols(E)
+    R = J(J, 5, .)
+    for (j = 1; j <= J; j++) {
+        p = selectindex(E[., j] :< .)
+        R[j, 1] = length(p)
+        if (length(p) == 0) continue
+        a = E[p, j]
+        b = E[p, J]
+        R[j, 2] = sqrt(mean(a :^ 2))
+        R[j, 3] = R[j, 2] / sqrt(mean(b :^ 2))
+        R[j, 5] = mean((abs(a) :< abs(b)) + 0.5 * (abs(a) :== abs(b)))
+        q = selectindex(p :<= nn)
+        if (length(q) > 0) R[j, 4] = sqrt(mean(a[q] :^ 2) / mean(b[q] :^ 2))
+    }
+    st_matrix(out, R)
+}
+
+// each unit's own distance from the focal unit (root mean square over the
+// factors, in sample SDs), the factor on which it differs most, and by how much
+void _pp_units(string scalar vars, string scalar focal, string scalar dn,
+               string scalar fn, string scalar sn)
+{
+    real matrix X
+    real rowvector sd, ok, x0
+    real colvector d, z
+    real scalar p, i, m, j
+    string rowvector vn
+    string colvector f
+
+    X = st_data(., vars)
+    vn = tokens(vars)
+    p = selectindex(st_data(., focal) :== 1)[1]
+    sd = sqrt(diagonal(variance(X)))'
+    ok = selectindex((sd :> 0) :& (sd :< .))
+    d = J(rows(X), 1, .)
+    z = d
+    f = J(rows(X), 1, "")
+    if (length(ok) > 0) {
+        x0 = X[p, .]
+        X = (X[., ok] :- x0[ok]) :/ sd[ok]
+        d = sqrt(mean((X :^ 2)')')
+        for (i = 1; i <= rows(X); i++) {
+            m = max(abs(X[i, .]))
+            j = selectindex(abs(X[i, .]) :== m)[1]
+            z[i] = X[i, j]
+            f[i] = vn[ok[j]]
+        }
+    }
+    st_store(., st_addvar("double", dn), d)
+    st_store(., st_addvar("double", sn), z)
+    st_sstore(., st_addvar("str32", fn), f)
+}
+
+// weights for the grid: each group's weights sum to 1; -1 marks a peer of a
+// group whose peers all have the same weight
+real matrix _pp_gridw(real matrix W)
+{
+    real matrix G
+    real colvector p
+    real scalar j
+
+    G = W
+    for (j = 1; j <= cols(W); j++) {
+        p = select(W[., j], W[., j] :> 0)
+        if (max(p) - min(p) < 1e-9 * max(p)) G[., j] = -(W[., j] :> 0)
+        else G[., j] = W[., j] / sum(p)
+    }
+    return(G)
+}
+
+// a cell of the grid: blank, x for a peer, or the weight
+string scalar _pp_cell(real scalar g)
+{
+    if (g == 0) return("")
+    if (g < 0) return("x")
+    return(strofreal(g, "%5.2f"))
+}
+
+// root mean squares over the rows of the balance table: the distance of the
+// peers' mean, of a typical peer (squared std diff plus squared spread), and
+// of a typical candidate; rows with no variation in the sample are left out
+void _pp_sim(string scalar B, string scalar CV, string scalar out)
+{
+    real matrix M
+    real colvector c, ok
+    M = st_matrix(B)
+    c = st_matrix(CV)
+    ok = selectindex((M[., 4] :< .) :& (M[., 5] :< .) :& (c :< .))
+    if (length(ok) == 0) {
+        st_matrix(out, J(1, 3, .))
+        return
+    }
+    st_matrix(out, (sqrt(mean(M[ok, 4]:^2)), sqrt(mean(M[ok, 4]:^2 + M[ok, 5]:^2)), sqrt(mean(c[ok]))))
 }
 
 void _pp_placebo_stats(string scalar P, real scalar g, string scalar out)

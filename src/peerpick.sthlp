@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 0.2.1  21dec2026  Eric A. Booth, Sr Researcher, Texas 2036}{...}
+{* *! version 0.3.0  24dec2026  Eric A. Booth, Sr Researcher, Texas 2036}{...}
 {vieweralsosee "[R] regress" "help regress"}{...}
 {vieweralsosee "[R] logit" "help logit"}{...}
 {vieweralsosee "[MV] cluster kmeans" "help cluster kmeans"}{...}
@@ -9,10 +9,14 @@
 {viewerjumpto "Syntax" "peerpick##syntax"}{...}
 {viewerjumpto "Description" "peerpick##description"}{...}
 {viewerjumpto "Three choices" "peerpick##choices"}{...}
+{viewerjumpto "When nothing names the group" "peerpick##rationale"}{...}
 {viewerjumpto "Methods" "peerpick##methods"}{...}
 {viewerjumpto "Options" "peerpick##options"}{...}
 {viewerjumpto "What peerpick leaves behind" "peerpick##output"}{...}
 {viewerjumpto "Pruning rules and checks" "peerpick##pruning"}{...}
+{viewerjumpto "Comparing methods" "peerpick##compare"}{...}
+{viewerjumpto "The matches as data" "peerpick##matches"}{...}
+{viewerjumpto "Do the peers predict the outcome?" "peerpick##validate"}{...}
 {viewerjumpto "Checking the choice" "peerpick##checks"}{...}
 {viewerjumpto "Examples" "peerpick##examples"}{...}
 {viewerjumpto "The simulator" "peerpick##simulator"}{...}
@@ -41,11 +45,27 @@ compared:{p_end}
 {phang2}{cmd:. peerpick pov lpop hisp, id(fips5) focal(48479) strata(metro) k(10) outcome(unins)}{p_end}
 
 {pstd}
-The same call, then the three checks on the gap (Webb's uninsured rate minus
+If you are not sure which method fits, leave out {opt outcome()} and put the
+methods side by side. {cmd:peerpick compare} takes the candidates and factors
+of the last call, runs each method it has the information for, and shows how
+close each group is to Webb County:{p_end}
+
+{phang2}{cmd:. peerpick pov lpop hisp, id(fips5) focal(48479) strata(metro) k(10) replace}{p_end}
+{phang2}{cmd:. peerpick compare, grid}{p_end}
+{phang2}{cmd:. peerpick peers}{p_end}
+
+{pstd}
+{opt grid} lists the units and marks which methods picked each one.
+{cmd:peerpick peers} lists the peers of the call one by one, with their distance
+from Webb County and the factor on which each differs most.{p_end}
+
+{pstd}
+The first call again, then the three checks on the gap (Webb's uninsured rate minus
 the comparison group's mean): does it keep its size and sign under other
 reasonable specifications, is it unusual next to every other county's gap, and
 does it depend on any one comparison county or any one factor?{p_end}
 
+{phang2}{cmd:. peerpick pov lpop hisp, id(fips5) focal(48479) strata(metro) k(10) outcome(unins) replace}{p_end}
 {phang2}{cmd:. peerpick spec, k(5 10 15) distance(all) dropone}{p_end}
 {phang2}{cmd:. peerpick placebo}{p_end}
 {phang2}{cmd:. peerpick stability}{p_end}
@@ -87,6 +107,15 @@ The example datasets and the test battery are ancillary files:{p_end}
 {p 8 16 2}
 {cmd:peerpick} [{varlist}] {ifin}{cmd:,} {opt id(varname)} {opt foc:al(value)}
 [{it:options}]
+
+{p 8 16 2}
+{cmd:peerpick compare} [{cmd:,} {opt meth:ods(names)} {opt with(varlist)} {opt pri:or(varname)} {opt gr:oup(varname)} {opt bin:s(#)} {opt ncl:usters(#)} {opt bal:ance} {opt grid} {opt keep} {opt mat:ches(filename[, replace])} {opt graph} {opt sav:ing(filename)} {opt nodisp:lay}]
+
+{p 8 16 2}
+{cmd:peerpick peers} [{cmd:,} {opt val:ues} {opt mut:ual} {opt nodisp:lay}]
+
+{p 8 16 2}
+{cmd:peerpick validate} [{cmd:,} {opt out:come(varname)} {opt k(numlist)} {opt meth:ods(names)} {opt pri:or(varname)} {opt gr:oup(varname)} {opt bin:s(#)} {opt ncl:usters(#)} {opt max:units(#)} {opt nodisp:lay}]
 
 {p 8 16 2}
 {cmd:peerpick spec} [{cmd:,} {opt k(numlist)} {opt dist:ance(all)} {opt drop:one} {opt nostr:ata} {opt graph} {opt sav:ing(filename)} {opt nodisp:lay}]
@@ -194,6 +223,48 @@ outcome itself unless the method calls for it ({cmd:predicted},
 
 {phang}{bf:The method}: how similarity on the factors is turned into a group.
 That is {opt method()}, below.{p_end}
+
+
+{marker rationale}{...}
+{title:When nothing names the comparison group}
+
+{pstd}
+Sometimes the group is given. A law or a program rule may define it, a study
+design may fix it, or an agreement may name the districts to use. Then use that
+group ({cmd:method(list)} or {cmd:method(typology)}) and let {cmd:peerpick}
+report how close it is. Otherwise the choice is yours, and a reader will want
+your reason. Four things about the study narrow it:{p_end}
+
+{phang}{bf:The question} points to the method. "Which units are most like this
+one?" is {cmd:knn}. "Is it above what we would expect from its factors?" is
+{cmd:predicted}. "Did units on the same path move the same way?" is
+{cmd:trajectory} or {cmd:synth}. "What do similar units outside this category
+do?" is {cmd:pscore}.{p_end}
+
+{phang}{bf:The unit and its level} set the pool. With 50 states there are few
+candidates, so use few factors and wide bins, and expect distant peers. With
+thousands of schools, {opt strata()} and {opt caliper()} can be strict. If a
+policy was assigned to schools, choose comparison schools rather than
+comparison students (Page, Lenard, and Keele 2020). Small units have noisy
+outcomes, so a minimum size ({cmd:prune(size())}) may be needed.{p_end}
+
+{phang}{bf:The design} says whether to match on earlier values of the outcome.
+Synthetic control needs them. In difference-in-differences they can add bias
+when the groups differ in stable levels (Daw and Hatfield 2018). For a
+description of this year's level, matching on last year's level removes much of
+the gap you want to describe.{p_end}
+
+{phang}{bf:The outcome} says which factors matter: those that plausibly drive
+it and that it does not affect. A group chosen for test scores may be a poor one
+for insurance coverage.{p_end}
+
+{pstd}
+These four may still leave more than one reasonable method. In that case we
+suggest this order: call {cmd:peerpick} without {opt outcome()}, run
+{help peerpick##compare:peerpick compare}, choose the method that fits the
+question and gives close peers, save the choice with {opt ledger()}, and only
+then add {opt outcome()}. {cmd:peerpick} cannot supply the reason for a factor
+or a pool. It shows what each choice does to the group.{p_end}
 
 
 {marker methods}{...}
@@ -500,7 +571,7 @@ value label is {cmd:pp_status}.{p_end}
 {pstd}
 The output shows the method, the pool, the balance table, and the gap. The
 {bf:balance table} gives, for each factor, the focal unit's value, the weighted
-peer mean, the {bf:sample} mean (over every unit in the estimation sample), and the {bf:standardized difference}: (peer mean
+peer mean, the {bf:sample} mean (over every unit in the estimation sample), the {bf:standardized difference}, and the {bf:spread}. The standardized difference is (peer mean
 {c -} focal) / SD, where the SD is taken over every unit in the estimation
 sample ({opt strata()} limits who can be a peer but does not change this scale). A standardized difference near zero on every factor shows
 that the group resembles the focal unit on the things you chose to match; a
@@ -508,11 +579,34 @@ large one shows that the pool has no close match on that factor, and the sign
 shows which way the group differs. {cmd:r(max_stddiff)} is the largest in absolute value.{p_end}
 
 {pstd}
+Averages can hide peers that are individually unlike the focal unit: one county
+much richer and one much poorer average to a close match. The {bf:spread} is
+the weighted SD of the factor among the peers, on the same scale. For each
+factor, the squared standardized difference plus the squared spread is the mean
+squared distance of the peers from the focal unit. Under the table,
+{cmd:peerpick} averages these over the factors and takes the square root. The
+result is in SD per factor, for the {bf:peers' mean} (standardized differences
+alone, {cmd:r(dist_mean)}), for a {bf:typical peer} (with the spread,
+{cmd:r(dist_peer)}), and for a {bf:typical candidate} ({cmd:r(dist_cand)}).
+When the typical peer is much farther than the peers' mean, the balance comes
+from averaging unlike units. This can happen with {cmd:pscore},
+{cmd:predicted}, {cmd:entropy}, and {cmd:synth}, because none of them asks each
+peer to be close on each factor. Units matched on a propensity score can differ
+on the covariates behind it (Zubizarreta, Paredes, and Rosenbaum 2014). The
+measure is not a neutral contest between methods. For a given number of peers
+from the same candidates, {cmd:distance(euclidean)} on the same SDs without
+{opt weights()} gives the smallest typical-peer distance possible.{p_end}
+
+{pstd}
 The {bf:gap} is the focal value minus the weighted peer mean. Its interval
 treats the comparison units as a sample from the units that could have been
 chosen, with a t critical value on the effective number of comparison units
 minus one. It is a statement about the reference group's spread, not a test
 of a policy effect; use {cmd:peerpick placebo} for the latter question.{p_end}
+
+{pstd}
+Under the gap, {bf:peers} lists the peers' names (or ids), nearest first, with weights if
+they differ.{p_end}
 
 
 {marker pruning}{...}
@@ -591,6 +685,10 @@ factor, so any comparison on it extrapolates (King and Zeng 2006).{p_end}
 {phang2}{cmd:support}: the {it:k}-th peer is farther from the focal unit than
 the median candidate ({cmd:r(kth_dist)} against {cmd:r(median_dist)}), so the
 group reaches past typical candidates.{p_end}
+{phang2}{cmd:not_closer}: a typical peer is no closer to the focal unit, on the
+factors, than a typical candidate ({cmd:r(dist_peer)} against
+{cmd:r(dist_cand)}). It does not fire when every candidate is an equally
+weighted peer.{p_end}
 {phang2}{cmd:shortfall}: fewer peers than {opt k()} asked for
 ({cmd:r(k)} against {cmd:r(k_asked)}).{p_end}
 {phang2}{cmd:sparse}: the pool has fewer than {opt mincell()} candidates.{p_end}
@@ -633,11 +731,178 @@ data:{p_end}
 {phang2}{cmd:. restore}{p_end}
 
 
+{marker compare}{...}
+{title:Comparing methods}
+
+{pstd}
+{cmd:peerpick compare} takes the last {cmd:peerpick} call, keeps its candidates,
+factors, {opt k()}, strata, pruning, and exclusions, and runs the other methods
+on them. Units that the call dropped only because of {opt caliper()} count as
+candidates again, because a caliper belongs to one method's distance. The
+propensity score takes its peers only from outside the group in {opt group()}.
+Every group is then measured on one scale, the same factors and SDs, whatever
+the method itself used. The table has one row per group
+with{p_end}
+{phang2}{bf:peers}, the number of units with weight;{p_end}
+{phang2}{bf:mean} and {bf:typical}, the distances of the peers' mean and of a
+typical peer from the focal unit, in SD per factor (see
+{help peerpick##output:above}); a star marks a group whose typical peer is no
+closer than a typical candidate;{p_end}
+{phang2}{bf:factor} and {bf:size}, the largest standardized difference;{p_end}
+{phang2}{bf:overlap}, the Jaccard index with the group from the call;{p_end}
+{phang2}{bf:gap}, if the call named an outcome.{p_end}
+
+{pstd}
+The last row is every candidate, equally weighted. A method that lacks something
+it needs is listed with what is missing, and a method that finds no group is
+listed with the reason, so nothing is skipped without a line saying so.
+{cmd:peerpick compare} does not name a best method, because the methods answer
+different questions, and it works without an outcome so that the choice can come
+first. If there is an outcome, report the range of the gaps and do not pick the
+row by its gap.{p_end}
+
+{pstd}
+The new variable {cmd:pp_votes} counts how many method runs picked each unit
+({cmd:entropy}, {cmd:synth}, {cmd:with()} groups, and the benchmark are not
+counted). Units picked by at least half of the runs are listed and are in
+{cmd:r(common)}, ready for {cmd:method(list) peers()}. Agreement among methods
+shows that a unit is a stable pick on these factors. It does not show that the
+factors are the right ones.{p_end}
+
+{phang}
+{opt methods(names)} limits the runs to some of {cmd:knn} (Mahalanobis),
+{cmd:euclidean}, {cmd:cem}, {cmd:pscore}, {cmd:predicted}, {cmd:cluster},
+{cmd:entropy}, {cmd:path} (the {opt path()} columns alone), {cmd:growth} (their
+change since the first), {cmd:both} (factors and path), and {cmd:synth} (weights
+that fit the {opt path()} columns). The default is all of them.
+
+{phang}
+{opt with(varlist)} adds groups you already have, one variable each: a 0/1
+marker such as last year's peer list, or weights of zero or more from another
+command. Only units that are candidates in the call are used.
+
+{phang}
+{opt prior(varname)} is an earlier value of the outcome, which {cmd:predicted}
+needs. The default is the last {opt path()} column. Using the outcome itself
+would let the outcome choose the peers.
+
+{phang}
+{opt group(varname)} is the 0/1 variable {cmd:pscore} needs, if the call did not
+give one.
+
+{phang}
+{opt bins(#)} and {opt nclusters(#)} replace the settings of the call for
+{cmd:cem} and {cmd:cluster}. If the focal unit's cell is empty, {cmd:cem} is run
+again with one bin fewer per factor until it is not, and the row says how many
+bins were used.
+
+{phang}
+{opt balance} also prints the standardized difference on every factor for every
+group.
+
+{phang}
+{opt grid}, {opt keep}, and {opt matches()} show and save which method picked
+which unit; see {help peerpick##matches:The matches as data}.
+
+{phang}
+{opt graph} draws the gaps with their peer-spread intervals, or, without an
+outcome, the distances of the peers' mean and of a typical peer.
+{opt saving()} saves the graph.
+
+{pstd}
+{cmd:peerpick compare} needs one row per unit. For a panel, {helpb reshape} the
+data wide and name the earlier outcome columns in {opt path()}. Name them by
+pattern ({cmd:path(ur200? ur2010)}) because {cmd:reshape} can put other
+variables between {cmd:ur2000} and {cmd:ur2001}.{p_end}
+
+
+{marker matches}{...}
+{title:The matches as data}
+
+{pstd}
+A reader who knows the units will look at the list of names before any
+statistic. The matches can be read or saved in these ways:{p_end}
+
+{phang2}{cmd:peerpick peers} prints one row per peer beside the focal unit: rank,
+weight, distance from the focal unit in SD per factor, the factor on which the
+peer differs most with the size of that difference, and the outcome if the call
+named one. {opt values} adds the value of every factor. It works after every
+method, panels included.{p_end}
+{phang2}{cmd:peerpick peers, mutual} also asks whether each peer would pick the
+focal unit in turn. It reruns the call once per peer. A unit at the edge of the
+data is often nobody's near neighbor, although it has near neighbors of its own
+(Byrne et al. 2009). The option does not apply to {cmd:pscore}, {cmd:entropy},
+{cmd:synth}, or {cmd:list}.{p_end}
+{phang2}{cmd:peerpick compare, grid} prints units by methods, with the units that
+the most methods picked first: x for a peer, or its weight when the weights
+differ. Units that only {cmd:entropy} weights are left out, because it can give
+every candidate a small weight.{p_end}
+{phang2}{cmd:peerpick compare, keep} saves each method's weights in the data as
+{cmd:pp_w_}{it:method}. The next {cmd:compare} removes them.{p_end}
+{phang2}{cmd:peerpick compare, matches(}{it:filename}{cmd:)} writes one row per
+group and peer to a {cmd:.dta} or {cmd:.csv} file: the focal unit, the group and
+method, the peer's number, id, name, weight, and distance, the factor on which it
+differs most, how many methods picked it, the outcome and gap, and the factor
+values.{p_end}
+{phang2}{opt ledger()} in the {cmd:peerpick} call writes every unit, picked or not, with its
+status and the reason; see {help peerpick##pruning:Pruning rules and checks}.{p_end}
+
+
+{marker validate}{...}
+{title:Do the peers predict the outcome?}
+
+{pstd}
+Peers are useful as a benchmark if units with similar factors have similar
+outcomes. {cmd:peerpick validate} checks this on the other units. Each candidate
+becomes the focal unit in turn, every method picks its peers, and the peers'
+mean is compared with that candidate's own outcome. {bf:The real focal unit takes no part}, so
+its outcome cannot influence the choice of a method, {opt k()}, or the
+factors.{p_end}
+
+{pstd}
+The table gives, for each method and each value of {opt k()}, the number of units that got a group, the
+{bf:error} (root mean square of the unit minus its peers' mean), and the error
+{bf:relative} to that of the mean of all other candidates. Below 1 means that the
+peers predict better than the overall mean does; 1 or more means that these
+peers are no better a benchmark for this outcome than everybody. {bf:near} is the same ratio
+for the quarter of the units nearest to the focal unit (ten at least). A method
+that finds a group for fewer units is compared on those units only.{p_end}
+
+{pstd}
+Lupton et al. (2011) compare neighbor models for local authorities on this scale, and
+Bhojraj, Lee, and Oler (2003) and Lee, Ma, and Wang (2015) judge groups of peer
+firms by how well they explain a firm's returns and ratios. A low error shows that a
+group is a good benchmark for this outcome. It does not show that the group is the right
+counterfactual for a policy, and small differences between methods are noise.{p_end}
+
+{phang}
+{opt outcome(varname)} is the outcome to predict; the default is that of the
+call. It cannot be a factor or a {opt path()} column.
+
+{phang}
+{opt k(numlist)} tries several numbers of peers. Peers of the {it:k}-nearest
+methods are nested, so extra values cost no time.
+
+{phang}
+{opt methods()}, {opt prior()}, {opt group()}, {opt bins()}, and
+{opt nclusters()} are as in {cmd:peerpick compare}. {cmd:entropy} is left out unless
+you name it, because it takes a second or more per unit. For {cmd:pscore}, each unit is treated as if it
+belonged to the group, as the focal unit does.
+
+{phang}
+{opt maxunits(#)} limits the check to the # candidates nearest to the focal
+unit; the default is 200.
+
+{pstd}
+{cmd:validate} needs one row per unit and at least ten candidates with a value
+of the outcome.{p_end}
+
+
 {marker checks}{...}
 {title:Checking the choice}
 
 {pstd}
-The three subcommands replay the last {cmd:peerpick} call with one thing varied
+Three more subcommands replay the last {cmd:peerpick} call with one thing varied
 at a time, and they leave the original run's variables in place when they
 finish. {cmd:spec} and {cmd:placebo} need {opt outcome()} in that call; without
 it {cmd:stability} reports the overlap only. They keep the call's pruning rules
@@ -751,6 +1016,20 @@ FRED, 2000-2024.{p_end}
 {phang2}{cmd:. matrix list r(path)}{p_end}
 {phang2}{cmd:. list state year ur pp_w if pp_peer == 1 & year == 2009, noobs}{p_end}
 
+{pstd}{bf:Every method side by side, before looking at the outcome}{p_end}
+{phang2}{cmd:. use tx_counties, clear}{p_end}
+{phang2}{cmd:. peerpick pov lpop hisp medage pct65 bach unemp, id(fips5) focal(48479) name(county_name) strata(metro) k(10)}{p_end}
+{phang2}{cmd:. peerpick compare, group(border) balance}{p_end}
+{phang2}{cmd:. matrix list r(compare)}{p_end}
+{phang2}{cmd:. list county_name pp_votes if pp_votes >= 3 & pp_votes < ., noobs}{p_end}
+
+{pstd}{bf:The same with an earlier outcome path: states, 2000 to 2010, in wide data}{p_end}
+{phang2}{cmd:. use us_states, clear}{p_end}
+{phang2}{cmd:. keep state year ur pcpi}{p_end}
+{phang2}{cmd:. reshape wide ur pcpi, i(state) j(year)}{p_end}
+{phang2}{cmd:. peerpick pcpi2010, id(state) focal(TX) path(ur200? ur2010) k(8)}{p_end}
+{phang2}{cmd:. peerpick compare, graph}{p_end}
+
 {pstd}{bf:The checks}{p_end}
 {phang2}{cmd:. use tx_counties, clear}{p_end}
 {phang2}{cmd:. peerpick pov lpop hisp medage pct65 bach unemp, id(fips5) focal(48479) strata(metro) k(10) outcome(unins)}{p_end}
@@ -812,6 +1091,16 @@ Treat its flags as a prompt to look, and prefer {cmd:flag()} with a variable
 you built for a reason you can state.{p_end}
 
 {pstd}
+{cmd:cluster} starts k-means from units drawn at random with {opt seed()}, so
+another seed, or one more or one fewer row in the data, can put the focal unit
+in a different cluster. Rerun it with a few seeds before you rely on it.{p_end}
+
+{pstd}
+Agreement among methods is not evidence that the group is right. The methods
+use the same factors, and they will agree on a unit that is close on those
+factors even if a factor that matters is missing.{p_end}
+
+{pstd}
 The replay subcommands rebuild the last call from its text, so they need the
 original dataset in memory. {cmd:peerpick} records a signature of every
 variable the call names; if one of them has changed or is gone, the
@@ -845,6 +1134,7 @@ fine. The generated variables are overwritten and restored.{p_end}
 {synopt :{cmd:r(gap)}}focal minus peer mean{p_end}
 {synopt :{cmd:r(se)}}, {cmd:r(lb)}, {cmd:r(ub)}, {cmd:r(level)}: standard error and interval of the gap{p_end}
 {synopt :{cmd:r(max_stddiff)}}largest absolute standardized difference in the balance table{p_end}
+{synopt :{cmd:r(dist_mean)}}, {cmd:r(dist_peer)}, {cmd:r(dist_cand)}: distance from the focal unit of the peers' mean, a typical peer, and a typical candidate, in SD per factor{p_end}
 {synopt :{cmd:r(gap_time)}}period at which the gap is reported (panel methods){p_end}
 {synopt :{cmd:r(cell_n)}}candidates in the cell ({cmd:cem}, {cmd:typology}){p_end}
 {synopt :{cmd:r(pscore_focal)}}fitted probability for the focal unit ({cmd:pscore}){p_end}
@@ -855,6 +1145,7 @@ fine. The generated variables are overwritten and restored.{p_end}
 
 {p2col 5 20 24 2: Macros}{p_end}
 {synopt :{cmd:r(peers)}}ids of the comparison units, nearest first (by {cmd:pp_rank}; ties and unranked peers by id); when a string {it:id} contains spaces, each id is in double quotes so the list can be read with {cmd:foreach} or passed to {opt peers()}{p_end}
+{synopt :{cmd:r(peer_names)}}the same units by {opt name()}, separated by "; ", with weights if they differ (the first 20){p_end}
 {synopt :{cmd:r(focal)}}id of the focal unit{p_end}
 {synopt :{cmd:r(name)}}the {opt name()} variable{p_end}
 {synopt :{cmd:r(method)}}, {cmd:r(distance)}, {cmd:r(factors)}, {cmd:r(strata)}, {cmd:r(id)}, {cmd:r(outcome)}, {cmd:r(generate)}{p_end}
@@ -870,11 +1161,33 @@ fine. The generated variables are overwritten and restored.{p_end}
 {synopt :{cmd:r(cmdline)}}the call{p_end}
 
 {p2col 5 20 24 2: Matrices}{p_end}
-{synopt :{cmd:r(balance)}}factors by (focal, peers, sample, stddiff){p_end}
+{synopt :{cmd:r(balance)}}factors by (focal, peers, sample, stddiff, spread){p_end}
 {synopt :{cmd:r(path)}}periods by (time, focal, synthetic, gap) ({cmd:synth}){p_end}
 {synopt :{cmd:r(status)}}units by status code, 11 x 1, with row names{p_end}
 {synopt :{cmd:r(prune)}}units pruned by rule, 5 x 1 (missing, size, flag, outlier, distance){p_end}
 {p2colreset}{...}
+
+{pstd}{cmd:peerpick compare} stores {cmd:r(compare)} (npeers, ess, dist_mean,
+dist_peer, worst_stddiff, jaccard, gap, lb, ub, shared; one row per group, first the
+call and last all candidates; shared is the weight a group has in common with the call's group, from 0 to 1), {cmd:r(stddiff)} (standardized differences,
+factors by groups), {cmd:r(n_groups)}, {cmd:r(n_distinct)}, {cmd:r(n_votes)} (the
+runs counted in {cmd:pp_votes}), {cmd:r(dist_cand)}, {cmd:r(gap_min)} and
+{cmd:r(gap_max)} (all candidates not counted), {cmd:r(common)},
+{cmd:r(worst_factor)}, {cmd:r(not_run)} (methods without a group and why,
+separated by " || "), {cmd:r(kept)} (the variables made by {opt keep}),
+{cmd:r(matches)} (the file written), and {cmd:r(n_matches)} (its rows).{p_end}
+
+{pstd}{cmd:peerpick peers} stores {cmd:r(table)} (rank, weight, dist, sddist,
+farsize, outcome; one row per peer), {cmd:r(farthest)} (the factor on which each
+peer differs most), {cmd:r(peers)}, {cmd:r(focal)}, and {cmd:r(k)}; with
+{opt mutual}, {cmd:r(mutual)} (1 or 0 per peer) and {cmd:r(n_mutual)}.{p_end}
+
+{pstd}{cmd:peerpick validate} stores {cmd:r(validate)} (n, rmse, relative, near,
+closer; one row per method and {it:k}, last all candidates; closer is the share
+of units for which the peers' mean is closer than the overall mean),
+{cmd:r(errors)} (the unit minus its peers' mean, units by methods), {cmd:r(units)} (the
+units, nearest to the focal unit first), {cmd:r(n_units)}, {cmd:r(n_near)},
+{cmd:r(N_pool)}, {cmd:r(outcome)}, and {cmd:r(not_run)}.{p_end}
 
 {pstd}{cmd:peerpick spec} stores {cmd:r(specs)} (spec, k, mahalanobis, dropped,
 strata, npeers, gap, lb, ub, jaccard), {cmd:r(n_spec)}, {cmd:r(n_failed)}, {cmd:r(gap_min)},
@@ -911,6 +1224,12 @@ estimate in one step, with {cmd:tebalance} or {cmd:pstest} for balance.  The
 {cmd:cem} and {cmd:ebalance} packages are the full versions of the
 coarsened-cell and entropy methods offered here for one focal unit.{p_end}
 
+{pstd}
+{bf:Several estimators in one call.}  For treatment effects, {cmd:drdid} with
+its {cmd:all} option puts several difference-in-differences estimators in one
+table. {cmd:peerpick compare} does something similar one step earlier, for the
+choice of the comparison group.{p_end}
+
 
 {marker refs}{...}
 {title:References}
@@ -924,15 +1243,29 @@ tobacco control program. {it:Journal of the American Statistical Association}
 and methodological aspects. {it:Journal of Economic Literature} 59: 391-425.
 {browse "https://doi.org/10.1257/jel.20191450":doi:10.1257/jel.20191450}{p_end}
 
+{phang}Bhojraj, S., C. M. C. Lee, and D. K. Oler. 2003. What's my line? A
+comparison of industry classification schemes for capital market research.
+{it:Journal of Accounting Research} 41: 745-774.
+{browse "https://doi.org/10.1046/j.1475-679X.2003.00122.x":doi:10.1046/j.1475-679X.2003.00122.x}{p_end}
+
 {phang}Billor, N., A. S. Hadi, and P. F. Velleman. 2000. BACON: Blocked adaptive
 computationally efficient outlier nominators.
 {it:Computational Statistics and Data Analysis} 34: 279-298.
 {browse "https://doi.org/10.1016/S0167-9473(99)00101-2":doi:10.1016/S0167-9473(99)00101-2}{p_end}
 
+{phang}Byrne, M. M., C. N. Daw, H. A. Nelson, T. H. Urech, K. Pietz, and L. A.
+Petersen. 2009. Method to develop health care peer groups for quality and
+financial comparisons across hospitals. {it:Health Services Research} 44:
+577-592. {browse "https://doi.org/10.1111/j.1475-6773.2008.00916.x":doi:10.1111/j.1475-6773.2008.00916.x}{p_end}
+
 {phang}Crump, R. K., V. J. Hotz, G. W. Imbens, and O. A. Mitnik. 2009. Dealing
 with limited overlap in estimation of average treatment effects.
 {it:Biometrika} 96: 187-199.
 {browse "https://doi.org/10.1093/biomet/asn055":doi:10.1093/biomet/asn055}{p_end}
+
+{phang}Daw, J. R., and L. A. Hatfield. 2018. Matching and regression to the mean
+in difference-in-differences analysis. {it:Health Services Research} 53:
+4138-4156. {browse "https://doi.org/10.1111/1475-6773.12993":doi:10.1111/1475-6773.12993}{p_end}
 
 {phang}Hadi, A. S. 1992. Identifying multiple outliers in multivariate data.
 {it:Journal of the Royal Statistical Society, Series B} 54: 761-771.
@@ -960,6 +1293,19 @@ balance checking: Coarsened exact matching. {it:Political Analysis} 20: 1-24.
 {it:Solving Least Squares Problems}. Englewood Cliffs, NJ: Prentice-Hall. Reprinted 1995, Philadelphia:
 SIAM. {browse "https://doi.org/10.1137/1.9781611971217":doi:10.1137/1.9781611971217}{p_end}
 
+{phang}Lee, C. M. C., P. Ma, and C. C. Y. Wang. 2015. Search-based peer firms:
+Aggregating investor perceptions through internet co-searches.
+{it:Journal of Financial Economics} 116: 410-431.
+{browse "https://doi.org/10.1016/j.jfineco.2015.02.003":doi:10.1016/j.jfineco.2015.02.003}{p_end}
+
+{phang}Lupton, R., A. Fenton, R. Tunstall, and R. Harris. 2011. Place typologies
+and their policy applications. CASEreport 65, London School of Economics.
+{browse "https://sticerd.lse.ac.uk/dps/case/cr/casereport65.pdf"}{p_end}
+
+{phang}Page, L. C., M. A. Lenard, and L. Keele. 2020. The design of clustered
+observational studies in education. {it:AERA Open} 6(3).
+{browse "https://doi.org/10.1177/2332858420954401":doi:10.1177/2332858420954401}{p_end}
+
 {phang}Rosenbaum, P. R., and D. B. Rubin. 1985. Constructing a control group
 using multivariate matched sampling methods that incorporate the propensity
 score. {it:The American Statistician} 39: 33-38.
@@ -982,6 +1328,12 @@ observational studies. {it:Lancet} 370: 1453-1457.
 {phang}Weber, S. 2010. bacon: An effective way to detect outliers in
 multivariate data using Stata (and Mata). {it:Stata Journal} 10: 331-338.
 {browse "https://doi.org/10.1177/1536867X1001000302":doi:10.1177/1536867X1001000302}{p_end}
+
+{phang}Zubizarreta, J. R., R. D. Paredes, and P. R. Rosenbaum. 2014. Matching for
+balance, pairing for heterogeneity in an observational study of the
+effectiveness of for-profit and not-for-profit high schools in Chile.
+{it:Annals of Applied Statistics} 8: 204-231.
+{browse "https://doi.org/10.1214/13-AOAS713":doi:10.1214/13-AOAS713}{p_end}
 
 
 {title:Companion book}

@@ -55,6 +55,31 @@ peerpick pov lpop hisp medage, id(fips5) focal(48355) name(county_name) ///
     method(entropy) outcome(unins) replace
 display "converged " r(converged) ", effective n " r(ess)
 
+* ---- every method side by side, before looking at the outcome -----------
+peerpick pov lpop hisp medage pct65 bach unemp, id(fips5) focal(48479) ///
+    name(county_name) strata(metro) k(10) replace
+peerpick compare, group(border) balance
+matrix list r(compare), format(%8.2f)
+list county_name pp_votes if pp_votes >= 3 & pp_votes < ., noobs
+
+* the matches: who picked whom, the peers one by one, and a file with every match
+peerpick compare, group(border) grid keep matches(webb_matches.csv, replace)
+describe pp_w_*
+peerpick peers, values
+peerpick peers, mutual
+
+* do each method's peers predict the other counties' rates? Webb takes no part
+peerpick validate, outcome(unins) k(5 10 15) group(border)
+
+* the same with an earlier outcome path, on wide data
+preserve
+use "`data'/us_states.dta", clear
+keep state year ur pcpi
+quietly reshape wide ur pcpi, i(state) j(year)
+peerpick pcpi2010, id(state) focal(TX) path(ur200? ur2010) k(8)
+peerpick compare, graph
+restore
+
 * ---- a hand-picked list, given the same checks --------------------------
 peerpick pov lpop hisp, id(fips5) focal(48479) name(county_name) method(list) ///
     peers(48061 48141 48215 48323) outcome(unins) replace
