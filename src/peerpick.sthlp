@@ -29,7 +29,7 @@
 {title:Title}
 
 {phang}
-{bf:peerpick} {hline 2} Choose a comparison group for one unit, and check how much the choice matters
+{bf:peerpick} {hline 2} Choose comparison units with similar characteristics, and check how much the choice matters
 
 
 {marker quickstart}{...}
@@ -56,7 +56,7 @@ close each group is to Webb County:{p_end}
 
 {pstd}
 {opt grid} lists the units and marks which methods picked each one.
-{cmd:peerpick peers} lists the peers of the call one by one, with their distance
+{cmd:peerpick peers} lists the peers of the call with their distance
 from Webb County and the factor on which each differs most.{p_end}
 
 {pstd}
@@ -189,9 +189,11 @@ alone). The dataset has one row per unit, or one row per unit and period when
 
 {pstd}
 Saying how a county, a city, a school, a hospital, a firm, a region, or a
-country is doing usually means comparing it with a group. {cmd:peerpick} builds
-that group from a dataset of candidate units of any kind, reports how well the
-group resembles the focal unit on the factors you chose, reports the gap on an
+country is doing usually means comparing it with a group of similar units.
+{cmd:peerpick} builds that group from the characteristics of the units in your
+data (the factors). It picks the candidates that are most like the unit you are
+studying (the focal unit), reports how well the
+group resembles it on the factors you chose, reports the gap on an
 outcome (the focal unit's value minus the group's weighted mean), and then lets
 you test whether the gap depends on the choices you made
 along the way.{p_end}
@@ -1068,7 +1070,8 @@ it, or open it online at
 {title:Limitations}
 
 {pstd}
-One focal unit per call. To build groups for many units, loop over them with
+Each call returns the comparison group of the unit named in {opt focal()}. To
+build groups for many units, such as every district in a state, loop over them with
 {opt nodisplay} and collect {cmd:r(peers)} or the generated variables.{p_end}
 
 {pstd}
@@ -1205,7 +1208,7 @@ shared; one row per dropped factor, plus {cmd:covariates_only} and
 {title:Related commands}
 
 {pstd}
-{bf:One treated unit and a policy to evaluate.}  To find a donor pool of similar
+{bf:A policy to evaluate, with few treated units.}  To find a donor pool of similar
 units ("policy twins") for a before/after design, use {opt strata()} and
 {opt caliper()} to limit the candidates, {opt path()} or
 {cmd:method(trajectory)} to match on the outcome before the policy, and
@@ -1221,7 +1224,7 @@ It calls {cmd:peerpick} and prints the equivalent call.
 and {cmd:teffects psmatch}, {cmd:psmatch2}, and {cmd:kmatch} match and
 estimate in one step, with {cmd:tebalance} or {cmd:pstest} for balance.  The
 {cmd:cem} and {cmd:ebalance} packages are the full versions of the
-coarsened-cell and entropy methods offered here for one focal unit.{p_end}
+coarsened-cell and entropy methods offered here.{p_end}
 
 {pstd}
 {bf:Several estimators in one call.}  For treatment effects, {cmd:drdid} with

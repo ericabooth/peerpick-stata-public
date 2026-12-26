@@ -1,9 +1,10 @@
 v 3
-d peerpick: choose a comparison group for one unit and check how much the choice matters
+d peerpick: choose comparison units with similar characteristics and check how much the choice matters
 d
-d peerpick builds a comparison group (peers) for one unit -- a county,
-d a city, a school, a hospital, a firm, a region, a country -- from a
-d dataset of candidates: nearest
+d peerpick finds the units in a dataset (counties, schools, hospitals,
+d firms, countries) whose characteristics are most like those of the
+d unit you are studying, and uses them as its comparison group (peers).
+d The methods are nearest
 d neighbours by Mahalanobis or standardized Euclidean distance, coarsened
 d cells, typology cells, propensity scores, predicted values, k-means
 d clusters, entropy balancing, a hand-picked list, trajectory distance on
@@ -38,7 +39,7 @@ d
 d Author: Eric A. Booth, Sr Researcher, Texas 2036
 d Support: email eric.a.booth@gmail.com
 d
-d Distribution-Date: 20261224
+d Distribution-Date: 20261226
 f src/peerpick.ado
 f src/peerpick.sthlp
 f data/tx_counties.dta

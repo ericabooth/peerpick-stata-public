@@ -5,7 +5,7 @@
 `peerpick compare` puts the peer groups of the other methods next to the
 call's group in one table, and can list them by unit (`grid`), keep each
 method's weights (`keep`), or save the matches to a file (`matches()`).
-`peerpick peers` lists the peers one by one beside the focal unit, and
+`peerpick peers` lists each peer beside the focal unit, and
 `peerpick validate` reports how well each method's peers predict the outcomes of
 the other units. The output adds the `spread` column (a fifth column in
 `r(balance)`), the distance of a typical peer, the peers' names, and the

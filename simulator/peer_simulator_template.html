@@ -239,7 +239,7 @@ const UNITS = {
 };
 
 const QUESTIONS = [
-  {key:"benchmark", name:"Benchmark a level", blurb:"How does one unit compare with similar units on an outcome?"},
+  {key:"benchmark", name:"Benchmark a level", blurb:"How does a unit compare with a group of similar units on an outcome?"},
   {key:"policy", name:"Evaluate a policy", blurb:"Some units adopted a policy. Did it change the outcome?"},
   {key:"typology", name:"Build groups or a map", blurb:"Sort every unit into a few named types."},
   {key:"rank", name:"Rank for a dashboard", blurb:"A public ranking that stays stable and fair across sizes."},
@@ -857,7 +857,7 @@ VIEWS.synth = function(){
   const top=donors.map((d,j)=>({label:d.name, v:w[j], color:"#0C55A5"})).sort((a,b)=>b.v-a.v).slice(0,8);
   const c3=chartBox("Which states stand in for Texas?", "Donor weights (non-negative, sum to one)", dotplotSVG({rows:top.map(t=>({label:t.label, bar:t.v, pts:[]})), xlab:"Weight", xlo:0, xhi:1, xfmt:v=>v.toFixed(1)})+howto("The weighted donors are the ‘peer states’ a reader can name. Report them next to the estimate."));
   const inSF=top.filter(t=>t.v>0.02&&SF11.includes(t.label)).length, nz=top.filter(t=>t.v>0.02).length;
-  const notes=[{type:"info", title:"Why weights instead of a list", text:"With one focal state and few candidates, the k nearest states each differ a lot; a weighted blend (non-negative weights that sum to one) can track Texas more closely than any short list, and it stays within the range of the real donors.", ref:[17,18]}];
+  const notes=[{type:"info", title:"Why weights instead of a list", text:"With few candidate states, the k nearest states each differ a lot; a weighted blend (non-negative weights that sum to one) can track Texas more closely than any short list, and it stays within the range of the real donors.", ref:[17,18]}];
   if(rmspe>1.5) notes.push({type:"warn", title:"Poor pre-event fit", text:"Synthetic Texas does not track actual Texas before the event. Widen the pool or report that no usable comparison exists.", ref:[18]});
   if(T0<6) notes.push({type:"caveat", title:"Too few pre-event years", text:`Only ${T0} years are available to fit the weights, and ${donors.length} donors can reproduce almost any ${T0}-year path exactly (RMSPE ${fmt(rmspe,2)}). The post/pre error ratio and the placebo p-value mean little with so short a fit window; use at least six pre-event years.`, ref:[18]});
   if(S.treat>2020) notes.push({type:"caveat", title:"Event dated after the true change", text:`The simulated effect starts in 2020, so weights fit through ${S.treat-1} already absorb part of it and the estimate is pulled toward zero. The ‘true simulated effect’ shown is the average over ${S.treat}–24; the design can recover it only when the event is dated at or before 2020.`, ref:[18]});
@@ -914,7 +914,7 @@ const REFS = {
  8:"King & Nielsen (2019). Why propensity scores should not be used for matching. Political Analysis 27:435–454.",
  9:"Imbens (2015). Matching methods in practice: three examples. Journal of Human Resources 50:373–419.",
  10:"Scott, Bailey & Kienzl (2006). Relative success? Determinants of college graduation rates. Research in Higher Education 47:249–279.",
- 11:"Booth (2026). peerpick: choose a comparison group for one unit and check how much the choice matters. Stata package, github.com/ericabooth/peerpick-stata-public (help peerpick, Examples).",
+ 11:"Booth (2026). peerpick: choose comparison units with similar characteristics and check how much the choice matters. Stata package, github.com/ericabooth/peerpick-stata-public (help peerpick, Examples).",
  12:"U.S. Census Bureau (2020). Understanding and Using ACS Data: What All Data Users Need to Know.",
  13:"Berndt & Clifford (1994). Using dynamic time warping to find patterns in time series. AAAI-94 KDD Workshop.",
  14:"Caliński & Harabasz (1974). A dendrite method for cluster analysis. Communications in Statistics 3:1–27.",

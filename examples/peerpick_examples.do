@@ -62,7 +62,7 @@ peerpick compare, group(border) balance
 matrix list r(compare), format(%8.2f)
 list county_name pp_votes if pp_votes >= 3 & pp_votes < ., noobs
 
-* the matches: who picked whom, the peers one by one, and a file with every match
+* the matches: who picked whom, the list of peers, and a file with every match
 peerpick compare, group(border) grid keep matches(webb_matches.csv, replace)
 describe pp_w_*
 peerpick peers, values

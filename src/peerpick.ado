@@ -1,5 +1,5 @@
 *! version 0.3.0  24dec2026  Eric A. Booth, Sr Researcher, Texas 2036
-*! peerpick: choose a comparison group for one unit and check how much the choice matters
+*! peerpick: choose comparison units with similar characteristics and check how much the choice matters
 * Methods: nearest neighbours (Mahalanobis or standardized Euclidean, optionally
 * with the pre-period outcome path), coarsened cells, typology cells, propensity
 * scores, predicted values, k-means clusters, trajectory distance,

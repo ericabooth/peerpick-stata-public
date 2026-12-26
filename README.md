@@ -1,8 +1,8 @@
 # peerpick
 
-**Choose a comparison group for one unit, see how well it matches, and check how much the choice mattered.**
+**Choose comparison units with similar characteristics, see how well they match, and check how much the choice mattered.**
 
-`peerpick` builds a comparison group (peers) for one focal unit, whatever the unit is: a county, a city, a school, a hospital, a firm, a region, a country. It works from any dataset with one row per candidate (or one row per candidate and period). Ten methods share one syntax, so the method can change while the rest of the do-file stays put: nearest neighbours by Mahalanobis or standardized Euclidean distance, coarsened cells, typology cells, propensity scores, predicted values, k-means clusters, entropy balancing, a hand-picked list, trajectory distance on a panel, and synthetic-control weights. Every call leaves a flag, a weight, a distance, a rank, a balance table (standardized differences and the spread among the peers), and the gap on an outcome (the focal unit's value minus the group's weighted mean) with an interval.
+`peerpick` compares units on the characteristics you choose (the factors) and picks the group most like the unit you are studying (the focal unit). The units can be counties, cities, schools, hospitals, firms, regions, or countries. It works from any dataset with one row per candidate (or one row per candidate and period). Ten methods share one syntax, so the method can change while the rest of the do-file stays put: nearest neighbours by Mahalanobis or standardized Euclidean distance, coarsened cells, typology cells, propensity scores, predicted values, k-means clusters, entropy balancing, a hand-picked list, trajectory distance on a panel, and synthetic-control weights. Every call leaves a flag, a weight, a distance, a rank, a balance table (standardized differences and the spread among the peers), and the gap on an outcome (the focal unit's value minus the group's weighted mean) with an interval.
 
 Every unit in the data also gets a status: peer, candidate not picked, outside the stratum, or pruned, with the reason (missing values, size, outliers, a flag you set, beyond the caliper). Pruning is reported by default and applied only when you ask (`prune()`). The counts are returned in `r()` for a table or a flow chart, and `ledger()` writes one row per unit with its status and reason for a dashboard or a reviewer.
 
@@ -162,7 +162,7 @@ peerpick peers: 10 comparison unit(s) for 48479 (fips5), method knn
 
 | To get | Use |
 |---|---|
-| the peers one by one, with the distance of each, the factor on which it differs most, and the outcome | `peerpick peers`; `values` adds every factor; `mutual` asks whether each peer would pick the focal unit in turn |
+| each peer, with its distance, the factor on which it differs most, and the outcome | `peerpick peers`; `values` adds every factor; `mutual` asks whether each peer would pick the focal unit in turn |
 | units by methods on the screen | `peerpick compare, grid` |
 | each method's weights as variables (`pp_w_euclidean`, `pp_w_cem`, ...) | `peerpick compare, keep` |
 | one row per method and peer in a `.dta` or `.csv` file, with weights, distances, gaps, and factor values | `peerpick compare, matches(filename, replace)` |
@@ -435,9 +435,9 @@ Three real datasets ship with the package so the examples and the tests run as w
 
 ## Related commands
 
-- **One treated unit and a policy to evaluate:** to find a donor pool of similar units ("policy twins") for a before/after design, use `strata()` and `caliper()` to limit the candidates, `path()` or `method(trajectory)` to match on the outcome before the policy, and `ledger()` to save the list. Then give the peers to `synth`, `scpi`, or `sdid` for weights and intervals, or to `didregress`, `csdid`, or `did_multiplegt` for difference-in-differences. `peerpick` picks and checks the group; it does not estimate the policy's effect. [`peermatch`](https://github.com/ericabooth/peermatch-stata-public) is kept so that older do-files still run. Since version 0.3.0 it calls `peerpick` and prints the equivalent call.
-- **Several estimators in one call:** `drdid` with its `all` option puts several difference-in-differences estimators in one table. `peerpick compare` does something similar one step earlier, for the choice of the comparison group. In R, `cobalt` shows balance side by side for matching or weighting methods you have already run, and `caseMatch` finds the units most similar to one case.
-- **Many treated units, with estimation:** official `teffects nnmatch` and `teffects psmatch`, `psmatch2`, and `kmatch`, with `tebalance` or `pstest` for balance. `cem` and `ebalance` are the full versions of the coarsened-cell and entropy methods offered here for one focal unit.
+- **A policy to evaluate, with few treated units:** to find a donor pool of similar units ("policy twins") for a before/after design, use `strata()` and `caliper()` to limit the candidates, `path()` or `method(trajectory)` to match on the outcome before the policy, and `ledger()` to save the list. Then give the peers to `synth`, `scpi`, or `sdid` for weights and intervals, or to `didregress`, `csdid`, or `did_multiplegt` for difference-in-differences. `peerpick` picks and checks the group; it does not estimate the policy's effect. [`peermatch`](https://github.com/ericabooth/peermatch-stata-public) is kept so that older do-files still run. Since version 0.3.0 it calls `peerpick` and prints the equivalent call.
+- **Several estimators in one call:** `drdid` with its `all` option puts several difference-in-differences estimators in one table. `peerpick compare` does something similar one step earlier, for the choice of the comparison group. In R, `cobalt` shows balance side by side for matching or weighting methods you have already run, and `caseMatch` finds the cases most similar to a case you choose.
+- **Many treated units, with estimation:** official `teffects nnmatch` and `teffects psmatch`, `psmatch2`, and `kmatch`, with `tebalance` or `pstest` for balance. `cem` and `ebalance` are the full versions of the coarsened-cell and entropy methods offered here.
 
 ## Tests
 
