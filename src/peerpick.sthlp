@@ -8,7 +8,7 @@
 {viewerjumpto "Installation" "peerpick##install"}{...}
 {viewerjumpto "Syntax" "peerpick##syntax"}{...}
 {viewerjumpto "Description" "peerpick##description"}{...}
-{viewerjumpto "Three choices" "peerpick##choices"}{...}
+{viewerjumpto "Choices to make" "peerpick##choices"}{...}
 {viewerjumpto "When nothing names the group" "peerpick##rationale"}{...}
 {viewerjumpto "Methods" "peerpick##methods"}{...}
 {viewerjumpto "Options" "peerpick##options"}{...}
@@ -60,7 +60,7 @@ close each group is to Webb County:{p_end}
 from Webb County and the factor on which each differs most.{p_end}
 
 {pstd}
-The first call again, then the three checks on the gap (Webb's uninsured rate minus
+The first call again, then the checks on the gap (Webb's uninsured rate minus
 the comparison group's mean): does it keep its size and sign under other
 reasonable specifications, is it unusual next to every other county's gap, and
 does it depend on any one comparison county or any one factor?{p_end}
@@ -206,11 +206,11 @@ can switch the method and keep the rest of your do-file.{p_end}
 
 
 {marker choices}{...}
-{title:Three choices}
+{title:Choices to make}
 
 {pstd}
-Three decisions separate "compare this unit" from a comparison a reader can
-check, and {cmd:peerpick} keeps them apart so each can be stated and defended.{p_end}
+A reader can check a comparison when you say how you made it. {cmd:peerpick}
+keeps the choices below apart so you can state and defend each of them.{p_end}
 
 {phang}{bf:The pool}: which units are candidates at all. Use {ifin} to restrict
 the dataset and {opt strata()} to require an exact match on a few variables
@@ -235,7 +235,7 @@ Sometimes the group is given. A law or a program rule may define it, a study
 design may fix it, or an agreement may name the districts to use. Then use that
 group ({cmd:method(list)} or {cmd:method(typology)}) and let {cmd:peerpick}
 report how close it is. Otherwise the choice is yours, and a reader will want
-your reason. Four things about the study narrow it:{p_end}
+your reason. The study itself narrows it:{p_end}
 
 {phang}{bf:The question} points to the method. "Which units are most like this
 one?" is {cmd:knn}. "Is it above what we would expect from its factors?" is
@@ -261,7 +261,7 @@ it and that it does not affect. A group chosen for test scores may be a poor one
 for insurance coverage.{p_end}
 
 {pstd}
-These four may still leave more than one reasonable method. In that case we
+These may still leave more than one reasonable method. In that case we
 suggest this order: call {cmd:peerpick} without {opt outcome()}, run
 {help peerpick##compare:peerpick compare}, choose the method that fits the
 question and gives close peers, save the choice with {opt ledger()}, and only
@@ -903,7 +903,7 @@ of the outcome.{p_end}
 {title:Checking the choice}
 
 {pstd}
-Three more subcommands replay the last {cmd:peerpick} call with one thing varied
+Other subcommands replay the last {cmd:peerpick} call with one thing varied
 at a time, and they leave the original run's variables in place when they
 finish. {cmd:spec} and {cmd:placebo} need {opt outcome()} in that call; without
 it {cmd:stability} reports the overlap only. They keep the call's pruning rules
@@ -1056,7 +1056,7 @@ FRED, 2000-2024.{p_end}
 
 {pstd}
 A companion page, {cmd:simulator/peer_simulator.html}, lets you make the same
-three choices by hand and watch the result: pick a unit type, a question, and a
+choices by hand and watch the result: pick a unit type, a question, and a
 method, then move the settings (focal unit, factors, k, strata, caliper) and see
 the comparison group, the gap, the balance, and the sensitivity change, with
 notes and references that follow the settings. Counties use the real data

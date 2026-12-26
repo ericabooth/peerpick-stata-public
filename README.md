@@ -2,7 +2,7 @@
 
 **Choose comparison units with similar characteristics, see how well they match, and check how much the choice mattered.**
 
-`peerpick` compares units on the characteristics you choose (the factors) and picks the group most like the unit you are studying (the focal unit). The units can be counties, cities, schools, hospitals, firms, regions, or countries. It works from any dataset with one row per candidate (or one row per candidate and period). Ten methods share one syntax, so the method can change while the rest of the do-file stays put: nearest neighbours by Mahalanobis or standardized Euclidean distance, coarsened cells, typology cells, propensity scores, predicted values, k-means clusters, entropy balancing, a hand-picked list, trajectory distance on a panel, and synthetic-control weights. Every call leaves a flag, a weight, a distance, a rank, a balance table (standardized differences and the spread among the peers), and the gap on an outcome (the focal unit's value minus the group's weighted mean) with an interval.
+`peerpick` compares units on the characteristics you choose (the factors) and picks the group most like the unit you are studying (the focal unit). The units can be counties, cities, schools, hospitals, firms, regions, or countries. It works from any dataset with one row per candidate (or one row per candidate and period). The methods share one syntax, so the method can change while the rest of the do-file stays put: nearest neighbours by Mahalanobis or standardized Euclidean distance, coarsened cells, typology cells, propensity scores, predicted values, k-means clusters, entropy balancing, a hand-picked list, trajectory distance on a panel, and synthetic-control weights. Every call leaves a flag, a weight, a distance, a rank, a balance table (standardized differences and the spread among the peers), and the gap on an outcome (the focal unit's value minus the group's weighted mean) with an interval.
 
 Every unit in the data also gets a status: peer, candidate not picked, outside the stratum, or pruned, with the reason (missing values, size, outliers, a flag you set, beyond the caliper). Pruning is reported by default and applied only when you ask (`prune()`). The counts are returned in `r()` for a table or a flow chart, and `ledger()` writes one row per unit with its status and reason for a dashboard or a reviewer.
 
@@ -10,7 +10,7 @@ Often no law, program rule, or study design says which units to compare, and the
 
 **One tool for a job that is spread over many.** Methods for choosing peers have grown up separately in education, health care, finance, local government, and causal inference, and each has its own program, syntax, and measure of fit. Running several of them by hand means several packages and several data layouts, and the results are hard to line up. `peerpick` runs them on the same candidates and factors, shows who picked whom, scores every group on one scale, tests how well each method's peers predict the outcomes of the other units, and saves the matches and the reasons as data.
 
-Three more subcommands replay the call with one thing varied at a time: `peerpick spec` (a specification curve over k, distance, factors, and strata), `peerpick placebo` (every unit as the focal in turn), and `peerpick stability` (leave one comparison unit out, drop one factor).
+Other subcommands replay the call with one thing varied at a time: `peerpick spec` (a specification curve over k, distance, factors, and strata), `peerpick placebo` (every unit as the focal in turn), and `peerpick stability` (leave one comparison unit out, drop one factor).
 
 ```stata
 use tx_counties, clear
@@ -237,7 +237,7 @@ The focal unit is never pruned; when it meets a rule, a check line says so. `pp_
 
 ## Why
 
-Saying how a unit is doing means comparing it with a group, and three choices go into that group: the **pool** (who is a candidate at all), the **factors** (what "similar" is measured on), and the **method** (how similarity becomes a group). Sometimes a law, a program rule, or the study design makes these choices. When it does not, four things narrow them: the question, the unit and its level (50 states or thousands of schools), the design (whether earlier outcomes should be matched), and the outcome (which factors drive it). More than one method can still be reasonable, and a reader will want to know why you chose yours. `peerpick` keeps the three choices separate, prints how close the group is, shows the other methods beside it, and makes the sensitivity checks one line each, so a gap that depends on one factor or one comparison unit is caught before it is published. The help file has a section on choosing (`help peerpick`, "When nothing names the comparison group").
+Saying how a unit is doing means comparing it with a group. To form the group, you choose the **pool** (who is a candidate at all), the **factors** (what "similar" is measured on), and the **method** (how similarity becomes a group). Sometimes a law, a program rule, or the study design makes these choices. When it does not, they depend on the question, the unit and its level (50 states or thousands of schools), the design (whether earlier outcomes should be matched), and the outcome (which factors drive it). More than one method can still be reasonable, and a reader will want to know why you chose yours. `peerpick` keeps the choices separate, prints how close the group is, shows the other methods beside it, and makes the sensitivity checks one line each, so a gap that depends on one factor or one comparison unit is caught before it is published. The help file has a section on choosing (`help peerpick`, "When nothing names the comparison group").
 
 ## Install
 
@@ -318,7 +318,7 @@ where $s_w$ is the weighted standard deviation of the peers' outcomes. The
 interval describes the spread of the comparison group; it is not a test of
 a policy effect.
 
-The checks use three more quantities:
+The checks use these quantities:
 
 - `peerpick spec` and `peerpick stability` report the overlap of a group
   $A$ with the base group $B$ as the Jaccard index $|A \cap B| / |A \cup B|$,
@@ -419,7 +419,7 @@ steps, so peerpick matches it.
 
 ## The simulator
 
-[Open the simulator](https://ericabooth.github.io/peerpick-stata-public/simulator/peer_simulator.html) to make the same three choices by hand and watch the result. Pick a unit type, a question, and a method; then move the settings (focal unit, factors, k, strata, caliper, and the method's own options) and see the comparison group, the gap, the balance, and the sensitivity change, with notes and references that follow the settings. Each chart has a "How to read" button, and "Pin this setup" builds a comparison table across setups. Counties use the real data in this package; the other unit types are simulated for teaching. Deep links such as `#county/benchmark/knn` open a scenario directly.
+[Open the simulator](https://ericabooth.github.io/peerpick-stata-public/simulator/peer_simulator.html) to make the same choices by hand and watch the result. Pick a unit type, a question, and a method; then move the settings (focal unit, factors, k, strata, caliper, and the method's own options) and see the comparison group, the gap, the balance, and the sensitivity change, with notes and references that follow the settings. Each chart has a "How to read" button, and "Pin this setup" builds a comparison table across setups. Counties use the real data in this package; the other unit types are simulated for teaching. Deep links such as `#county/benchmark/knn` open a scenario directly.
 
 The page is one file, `simulator/peer_simulator.html`, with the fonts, the data, and all code inline. It runs offline from any folder, so it can be copied to a shared drive or opened from `net get peerpick`. `simulator/build_simulator.py` rebuilds it from the template and `county_data.csv`.
 

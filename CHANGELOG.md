@@ -49,7 +49,7 @@ spaces. Results can differ from 0.1.0 in these three cases.
 
 ## 0.1.0 (2026-10-20)
 
-First release: ten methods behind one syntax, a balance table and an outcome gap
+First release: several methods behind one syntax, a balance table and an outcome gap
 after every call, and `peerpick spec`, `peerpick placebo`, and
 `peerpick stability` to check the choice. It comes with three example datasets
 and an offline simulator.

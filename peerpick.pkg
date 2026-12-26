@@ -24,7 +24,7 @@ d factors and puts the groups in one table: how close the peers' mean
 d is, how close a typical peer is, the factor that fits worst, the
 d overlap, and the reason a method found no group.
 d
-d Three subcommands replay the call to check the choice: a specification
+d Other subcommands replay the call to check the choice: a specification
 d curve over k, distance, factors, and strata; placebo gaps with every
 d unit as the focal; and leave-one-out stability over comparison units
 d and factors.
