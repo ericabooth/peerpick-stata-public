@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.1 (2026-12-26)
+
+`peerpick` keeps the sort order of the data, the estimation results in memory, and,
+when a call with `replace` stops, the earlier `pp_` variables. `r(gap_post)` and
+`r(rmspe_post)` cover the periods in `post()`, `peerpick stability` and
+`peerpick spec` keep the call's `exclude()` and `dropfactor()`, and a name shared by
+several units stops with a message. The balance table is printed for `path()` and
+`method(trajectory)` without factors.
+
 ## 0.3.0 (2026-12-24)
 
 `peerpick compare` puts the peer groups of the other methods next to the

@@ -231,7 +231,7 @@ peerpick pov lpop hisp medage pct65 bach unemp, id(fips5) focal(48479) ///
 | `prune(flag(var))` | off | drops units where `var` is nonzero: own policy change, known data problem |
 | `prune(outliers[(p)])` | flagged, kept | multivariate outlier test on the factors, in Mata: Hadi's test (the `hadimvo` algorithm, same results) up to 5,000 units, BACON above that; drops the flagged units when asked |
 | `caliper(#)` | off | candidates beyond the distance get their own status, and the note gives the nearest candidate's distance; works in every method that keeps the k nearest, on that method's distance |
-| checks | on | `range`, `support`, `not_closer`, `shortfall`, `sparse` (`mincell()`), `outliers`, `focal_outlier`, `outlier_skipped`, `focal_size`, `focal_flag`, `collinear`, `fallback`, `weights`, `weights_unused`, `noconverge`: reported, never applied |
+| checks | on | `range`, `support` (not for `cem`), `not_closer`, `shortfall`, `sparse` (`mincell()`), `outliers`, `focal_outlier`, `outlier_skipped`, `focal_size`, `focal_flag`, `collinear`, `fallback`, `weights`, `weights_unused`, `noconverge`: reported, never applied |
 
 The focal unit is never pruned; when it meets a rule, a check line says so. `pp_status` holds codes 1 to 11 with a value label; `r(status)` (11 x 1) and `r(prune)` (5 x 1) hold the counts with row names; `r(prune_text)` is the `units:` line; `r(checks)` and `r(checks_text)` hold the checks. The ledger has one row per unit: id, name, status code and text, reason, rank, distance, weight, outlier flag and outlier-test distance, the factors, and the settings of the call.
 
@@ -247,7 +247,7 @@ net get peerpick, from("https://raw.githubusercontent.com/ericabooth/peerpick-st
 help peerpick
 ```
 
-`net get` fetches the three example datasets, the examples do-file, and the test battery into the current folder; `do peerpick_examples.do` and the test files run from there as they are. From a local copy of this folder, `net install peerpick, from("/path/to/peerpick")` does the same. Base Stata and Mata, no dependencies; Stata 16 or later.
+`net get` fetches the example datasets, the examples do-file, and the test battery into the current folder; `do peerpick_examples.do` and the test files run from there as they are. From a local copy of this folder, `net install peerpick, from("/path/to/peerpick")` does the same. Base Stata and Mata, no dependencies; Stata 16 or later.
 
 ## Methods
 
@@ -276,7 +276,7 @@ the default distance is Mahalanobis, using the covariance matrix
 $\mathbf{S}$ of the factors over every unit left after `if`/`in`, missing
 values, and pruning (`covariance(sample)`, the default), so the scale does
 not shrink when `strata()` leaves a small pool. `covariance(pool)` computes
-$\mathbf{S}$ over the candidates and the focal unit only, as 0.1.x did:
+$\mathbf{S}$ over the candidates and the focal unit only:
 
 $$d_j = \sqrt{(\mathbf{x}_j - \mathbf{x}_f)^{\top} \mathbf{S}^{-1} (\mathbf{x}_j - \mathbf{x}_f)}$$
 
@@ -425,11 +425,11 @@ The page is one file, `simulator/peer_simulator.html`, with the fonts, the data,
 
 ## Example data
 
-Three real datasets ship with the package so the examples and the tests run as written:
+These datasets come with the package, so the examples and the tests run as written:
 
 - `tx_counties.dta`: 254 Texas counties. Uninsured adults 18-64 from CDC PLACES (2025 release, 2023 data), poverty, population, share Hispanic, median age, share 65+, bachelor's share, and unemployment from the ACS 2019-23 five-year estimates, and the 2023 USDA rural-urban continuum code with metro and border flags.
 - `tx_county_panel.dta`: the SAIPE poverty rate and median household income for Texas counties, 2005-2023.
-- `us_states.dta`: annual unemployment (BLS), per capita personal income (BEA), and population (Census) for the 50 states and DC, 2000-2024, via FRED.
+- `us_states.dta`: annual unemployment (BLS), per capita personal income (BEA), and population (Census) for the 50 states and DC, via FRED: 2000-2024 for unemployment, 2000-2025 for income and population.
 
 `tests/build_testdata.do` rebuilds them from the raw downloads.
 

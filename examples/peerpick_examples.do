@@ -102,7 +102,7 @@ display "`r(prune_text)'"
 display "`r(checks)'"
 tabulate pp_status
 
-* the 0.1.x distance scale: covariance over the metro stratum only
+* the distance scale of the stratum: covariance over the metro counties only
 peerpick pov lpop hisp medage pct65 bach unemp, id(fips5) focal(48479) ///
     name(county_name) strata(metro) k(10) outcome(unins) covariance(pool) replace
 

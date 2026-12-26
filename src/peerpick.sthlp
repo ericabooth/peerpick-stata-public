@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 0.3.0  24dec2026  Eric A. Booth, Sr Researcher, Texas 2036}{...}
+{* *! version 0.3.1  26dec2026  Eric A. Booth, Sr Researcher, Texas 2036}{...}
 {vieweralsosee "[R] regress" "help regress"}{...}
 {vieweralsosee "[R] logit" "help logit"}{...}
 {vieweralsosee "[MV] cluster kmeans" "help cluster kmeans"}{...}
@@ -88,12 +88,15 @@ read:{p_end}
 {title:Installation}
 
 {pstd}
-From GitHub:{p_end}
+From SSC, with the example datasets, the example do-file, the test battery, and
+the simulator page copied to the current folder:{p_end}
 
-{phang2}{cmd:. net install peerpick, from("https://raw.githubusercontent.com/ericabooth/peerpick-stata-public/main/") replace}{p_end}
+{phang2}{cmd:. ssc install peerpick, all replace}{p_end}
 
 {pstd}
-The example datasets and the test battery are ancillary files:{p_end}
+Or from GitHub:{p_end}
+
+{phang2}{cmd:. net install peerpick, from("https://raw.githubusercontent.com/ericabooth/peerpick-stata-public/main/") replace}{p_end}
 
 {phang2}{cmd:. net get peerpick, from("https://raw.githubusercontent.com/ericabooth/peerpick-stata-public/main/")}{p_end}
 
@@ -175,7 +178,7 @@ alone). The dataset has one row per unit, or one row per unit and period when
 {synopt :{opt out:come(varname)}}the measure being compared; gives the gap, its interval, and the graph{p_end}
 {synopt :{opt na:me(varname)}}a string label for units, used to find the focal unit and in listings{p_end}
 {synopt :{opt lev:el(#)}}confidence level for the gap interval; default is {cmd:c(level)}{p_end}
-{synopt :{opt gen:erate(stub)}}stub for the five new variables; default {cmd:generate(pp)}{p_end}
+{synopt :{opt gen:erate(stub)}}stub for the new variables; default {cmd:generate(pp)}{p_end}
 {synopt :{opt replace}}overwrite the generated variables{p_end}
 {synopt :{opt nodisp:lay}}compute quietly{p_end}
 {synopt :{opt graph}}dot plot of the focal unit and its comparison group on the outcome{p_end}
@@ -273,6 +276,9 @@ or a pool. It shows what each choice does to the group.{p_end}
 {title:Methods}
 
 {pstd}
+Stuart (2010) reviews matching methods and how to choose among them.{p_end}
+
+{pstd}
 {bf:knn} (the default). The {it:k} candidates closest to the focal unit.
 With {cmd:distance(mahalanobis)} the distance uses the factors' covariance
 over the sample (see {opt covariance()}), so correlated factors are not double
@@ -290,7 +296,7 @@ at the same distance are taken in order of {it:id}, so the group does not
 depend on how the data happen to be sorted.{p_end}
 
 {pstd}
-{bf:cem}. Coarsened cells: each factor is cut into {opt bins()} quantile bins
+{bf:cem}. Coarsened cells (Iacus, King, and Porro 2012): each factor is cut into {opt bins()} quantile bins
 over the pool, and only candidates in the focal unit's bin on every factor are
 eligible; within the cell the {it:k} nearest are kept. With {opt strata()} and
 no factors it is the stratum itself: every unit in the cell is a peer and
@@ -305,7 +311,7 @@ counties, all large urban districts, all teaching hospitals).{p_end}
 
 {pstd}
 {bf:pscore}. A logit of {opt group()} on the factors gives each unit a
-propensity score, its fitted probability of being in group 1; the {it:k} units
+propensity score (Rosenbaum and Rubin 1985), its fitted probability of being in group 1; the {it:k} units
 in group 0 nearest the focal unit on that score are the comparison group. Use it when the
 focal unit belongs to a category (border counties, charter districts) and the
 question is "what do units that look like they could be in this category, but
@@ -361,7 +367,7 @@ uses it for its {cmd:covariates_only} row.{p_end}
 {bf:synth} (panel). A synthetic control (Abadie, Diamond, and Hainmueller
 2010): nonnegative donor weights summing to one, fitted by least squares to the
 focal unit's outcome path over {opt pre()}. The weights are solved by the
-Lawson-Hanson active-set algorithm with the sum-to-one constraint, so most
+Lawson and Hanson (1974) active-set algorithm with the sum-to-one constraint, so most
 donors get exactly zero. {cmd:r(path)} contains the focal and synthetic paths and
 the gap in every period, {cmd:r(rmspe_pre)} the fit over the window,
 {cmd:r(gap_post)} the mean gap after it. No covariates enter the fit; collapse
@@ -377,13 +383,16 @@ them into the outcome path, or use them in a first-stage pool restriction with
 {phang}
 {opt id(varname)} identifies the unit. It must be unique across the rows
 {ifin} selects, or across rows within {opt time()} in a panel, so one period
-of a panel can be used with {cmd:if year == 2019}.
+of a panel can be used with {cmd:if year == 2019}. String ids may contain
+spaces; the replay subcommands cannot read ids that contain a double quotation
+mark, a dollar sign, or a left quotation mark.
 
 {phang}
 {opt focal(value)} names the focal unit: an {it:id} value (string or numeric), or,
 when {opt name()} is given, a value of the name variable. A name that matches
 exactly one unit as a substring also works, so {cmd:focal(Webb)} finds
-"Webb County".
+"Webb County". If more than one unit has the name, {cmd:peerpick} stops and asks
+for the {it:id} value.
 
 {dlgtab:Method}
 
@@ -418,8 +427,8 @@ values on these variables. String and numeric variables are allowed.
 and pruning, including units outside the focal unit's stratum, so the
 distance scale is the same for every focal unit and does not shrink when a
 stratum is small. {cmd:pool} uses only the candidates in the focal unit's
-stratum (and, for {cmd:cem}, in its cell) plus the focal unit, which is what
-{cmd:peerpick} 0.1.x did. Without {opt strata()} the two are the same for
+stratum (and, for {cmd:cem}, in its cell) plus the focal unit. Without
+{opt strata()} the two are the same for
 every method except {cmd:cem} and {cmd:list} (where {cmd:pool} uses the listed
 units and the focal unit).
 
@@ -512,11 +521,15 @@ is rarely what you want; keep one row per unit for them.
 {phang}
 {opt pre(# #)} gives the first and last period of the matching window. The focal
 unit must have a complete outcome path over it; candidates with gaps get status
-5 and are counted under "path" in the missing-value line.
+5 and are counted under "path" in the missing-value line. Every whole number
+from the first to the last period counts as a period, so number the periods 1, 2,
+3, and so on when they are spaced more widely (for example, a survey every two
+years).
 
 {phang}
-{opt post(# #)} gives the periods to follow after the window for {cmd:synth}.
-The default is every period after the window.
+{opt post(# #)} gives the periods to follow after the window for {cmd:synth}:
+{cmd:r(gap_post)} and {cmd:r(rmspe_post)} are computed over them. The default is
+every period after the window.
 
 {phang}
 {opt growth} matches on change since the first window period for {cmd:trajectory}.
@@ -538,8 +551,9 @@ unit.
 {opt level(#)} sets the confidence level for the interval.
 
 {phang}
-{opt generate(stub)} names the five variables left behind; default {cmd:pp}.
-{opt replace} overwrites them.
+{opt generate(stub)} names the variables left behind; the default is {cmd:pp},
+and a stub can have at most 25 characters. {opt replace} overwrites them; if the
+call stops with an error, the earlier variables stay as they were.
 
 {phang}
 {opt nodisplay} suppresses the output. {opt graph} draws a dot plot of the
@@ -554,7 +568,7 @@ focal unit and its comparison units on the outcome; {opt saving()} saves it.
 {title:What peerpick leaves behind}
 
 {pstd}
-Five variables, with the {opt generate()} stub (default {cmd:pp}):{p_end}
+The new variables have the {opt generate()} stub (default {cmd:pp}):{p_end}
 
 {phang2}{cmd:pp_peer} is 1 for a comparison unit, 2 for the focal unit, 0 for
 every other unit in the sample, and missing outside it.{p_end}
@@ -655,7 +669,7 @@ question to "compared with the units that remain", so {cmd:peerpick} leaves
 the choice to you and states it. Trimming units without overlap is a standard,
 defensible step (Crump et al. 2009), as is restricting a donor pool to units
 similar to the focal unit and removing units with shocks of their own
-(Abadie 2021); {cmd:size()} and {cmd:flag()} are those two steps.
+(Abadie 2021); {cmd:size()} and {cmd:flag()} do this.
 {cmd:outliers} uses a multivariate outlier test on the factors, computed in
 Mata. With 5,000 or fewer units left after missing values and the {cmd:size()}
 and {cmd:flag()} rules, it is Hadi's (1992, 1994) test with
@@ -685,7 +699,8 @@ flags at .05, in or outside the focal unit's stratum, are counted
 factor, so any comparison on it extrapolates (King and Zeng 2006).{p_end}
 {phang2}{cmd:support}: the {it:k}-th peer is farther from the focal unit than
 the median candidate ({cmd:r(kth_dist)} against {cmd:r(median_dist)}), so the
-group reaches past typical candidates.{p_end}
+group reaches past typical candidates. {cmd:knn}, {cmd:pscore},
+{cmd:predicted}, and {cmd:trajectory} only.{p_end}
 {phang2}{cmd:not_closer}: a typical peer is no closer to the focal unit, on the
 factors, than a typical candidate ({cmd:r(dist_peer)} against
 {cmd:r(dist_cand)}). It does not fire when every candidate is an equally
@@ -912,7 +927,7 @@ dropped factor leaves nothing to match on) is skipped and counted in
 {cmd:r(n_failed)}.{p_end}
 
 {pstd}
-{bf:peerpick spec} is a specification curve. It reruns the call for every
+{bf:peerpick spec} is a specification curve (Simonsohn, Simmons, and Nelson 2020). It reruns the call for every
 combination of {opt k()} values, both distances ({opt distance(all)}), each
 factor dropped in turn ({opt dropone}), and with the strata removed
 ({opt nostrata}), and lists the gap, its interval, and the Jaccard overlap of
@@ -931,10 +946,11 @@ that one unit in forty would show is worth a sentence. The gaps are in
 {cmd:r(placebo)}.{p_end}
 
 {pstd}
-{bf:peerpick stability} runs two leave-one-out checks: it drops each
+{bf:peerpick stability} drops each
 comparison unit from the pool and re-picks, reporting the range of the gap and
 the mean overlap with the base group; and it drops each factor in turn,
-reporting the gap and overlap for each. A factor whose removal changes half the
+reporting the gap and overlap for each. Units in {opt exclude()} and factors in
+{opt dropfactor()} stay out in every run. A factor whose removal changes half the
 group, as share Hispanic does for a border county, is the factor that most
 determines the group, and that is worth saying in the report. When the call
 has a {opt path()} (or is {cmd:trajectory} with factors), two more rows match
@@ -946,12 +962,13 @@ on the factors alone ({cmd:covariates_only}) and on the path alone
 {title:Examples}
 
 {pstd}
-The datasets below ship with the package ({cmd:net get peerpick}): Texas
+The datasets below come with the package (see
+{help peerpick##install:Installation}): Texas
 counties from the ACS 2019-23 five-year estimates, the PLACES 2025 release
 (2023 survey data), and the 2023
 rural-urban continuum codes; a Texas county poverty panel from SAIPE
-2005-2023; and a state panel of unemployment, income, and population from
-FRED, 2000-2024.{p_end}
+2005-2023; and a state panel of unemployment (2000-2024), income, and population
+(2000-2025) from FRED.{p_end}
 
 {pstd}{bf:Nearest neighbours within the same metro status, and the uninsured gap}{p_end}
 {phang2}{cmd:. use tx_counties, clear}{p_end}
@@ -975,7 +992,7 @@ FRED, 2000-2024.{p_end}
 {phang2}{cmd:. import delimited using webb_ledger.csv, clear}{p_end}
 {phang2}{cmd:. tabulate pp_status_text}{p_end}
 
-{pstd}{bf:The 0.1.x distance scale: covariance over the stratum only}{p_end}
+{pstd}{bf:The distance scale of the stratum: covariance over the metro counties only}{p_end}
 {phang2}{cmd:. use tx_counties, clear}{p_end}
 {phang2}{cmd:. peerpick pov lpop hisp medage, id(fips5) focal(48479) strata(metro) k(10) outcome(unins) covariance(pool)}{p_end}
 
@@ -1045,7 +1062,8 @@ FRED, 2000-2024.{p_end}
 {phang2}{cmd:.     display "`u': gap " %5.2f r(gap) "  peers " r(peers)}{p_end}
 {phang2}{cmd:. {c )-}}{p_end}
 
-{pstd}{bf:Keep the group and merge it onto another file}{p_end}
+{pstd}{bf:Save Webb County's group to merge onto another file}{p_end}
+{phang2}{cmd:. peerpick pov lpop hisp medage, id(fips5) focal(48479) strata(metro) k(10) outcome(unins) nodisplay replace}{p_end}
 {phang2}{cmd:. keep if inlist(pp_peer, 1, 2)}{p_end}
 {phang2}{cmd:. keep fips5 county_name pp_peer pp_w pp_dist pp_rank}{p_end}
 {phang2}{cmd:. save peers_webb_uninsured, replace}{p_end}
@@ -1055,14 +1073,14 @@ FRED, 2000-2024.{p_end}
 {title:The simulator}
 
 {pstd}
-A companion page, {cmd:simulator/peer_simulator.html}, lets you make the same
+A companion page, {cmd:peer_simulator.html}, lets you make the same
 choices by hand and watch the result: pick a unit type, a question, and a
 method, then move the settings (focal unit, factors, k, strata, caliper) and see
 the comparison group, the gap, the balance, and the sensitivity change, with
 notes and references that follow the settings. Counties use the real data
-shipped here; the other unit types are simulated for teaching. It is one file
-with no server and no internet connection needed: {cmd:net get peerpick} fetches
-it, or open it online at
+in this package; the other unit types are simulated for teaching. It is one file
+that needs no server and no internet connection. {cmd:ssc install peerpick, all}
+copies it to the current folder, or open it online at
 {browse "https://ericabooth.github.io/peerpick-stata-public/simulator/peer_simulator.html"}.{p_end}
 
 
@@ -1108,7 +1126,8 @@ original dataset in memory. {cmd:peerpick} records a signature of every
 variable the call names; if one of them has changed or is gone, the
 subcommands stop with error 459 and ask you to rerun {cmd:peerpick}. Sorting
 the data, adding variables, or changing variables the call does not name is
-fine. The generated variables are overwritten and restored.{p_end}
+fine. The generated variables are overwritten and restored. The call and the
+signature are kept in global macros whose names begin with {cmd:PEERPICK_}.{p_end}
 
 
 {marker results}{...}
@@ -1127,7 +1146,7 @@ fine. The generated variables are overwritten and restored.{p_end}
 {synopt :{cmd:r(pruned_missing)}}, {cmd:r(pruned_size)}, {cmd:r(pruned_flag)}, {cmd:r(pruned_outlier)}, {cmd:r(pruned_distance)}: units pruned by each rule{p_end}
 {synopt :{cmd:r(N_excluded)}}, {cmd:r(N_stratum)}, {cmd:r(N_cell)}, {cmd:r(N_notpicked)}: units with codes 10, 4, 11, 3{p_end}
 {synopt :{cmd:r(n_outliers)}}units other than the focal unit flagged as outliers, dropped or not{p_end}
-{synopt :{cmd:r(kth_dist)}}, {cmd:r(median_dist)}: distance of the farthest peer and of the median candidate{p_end}
+{synopt :{cmd:r(kth_dist)}}, {cmd:r(median_dist)}: distance of the farthest peer and of the median candidate ({cmd:knn}, {cmd:pscore}, {cmd:predicted}, {cmd:trajectory}){p_end}
 {synopt :{cmd:r(pathweight)}}the {opt pathweight()} used{p_end}
 {synopt :{cmd:r(ess)}}effective number of comparison units, (sum w)^2 / sum w^2{p_end}
 {synopt :{cmd:r(focal_y)}}focal value of the outcome{p_end}

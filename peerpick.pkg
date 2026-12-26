@@ -42,9 +42,6 @@ d
 d Distribution-Date: 20261226
 f src/peerpick.ado
 f src/peerpick.sthlp
-f data/tx_counties.dta
-f data/tx_county_panel.dta
-f data/us_states.dta
 f examples/peerpick_examples.do
 f tests/peerpick_test01_methods.do
 f tests/peerpick_test02_panel_subcommands.do
@@ -57,3 +54,6 @@ f tests/peerpick_test08_matches.do
 f tests/peerpick_test09_validate.do
 f tests/peerpick_runall.do
 f simulator/peer_simulator.html
+f data/tx_counties.dta
+f data/tx_county_panel.dta
+f data/us_states.dta
