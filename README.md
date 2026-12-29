@@ -459,7 +459,7 @@ Each file stops at the first failing `assert`.
 | `peerpick_test08_matches.do` | `peerpick peers` against hand computations, and the `grid`, `keep`, and `matches()` output of `peerpick compare` against direct calls |
 | `peerpick_test09_validate.do` | `peerpick validate` against a hand computation and against direct calls for eight methods, that the focal unit's outcome is never used, `peers, mutual` against one call per peer, and the synthetic-control solver on paths the donors match exactly |
 
-The tests pass on Stata 16.1 and 19.5, with `varabbrev` on and off.
+The tests pass on StataNow 19.5, with `varabbrev` on and off.
 
 ## Files
 
