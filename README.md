@@ -1,16 +1,8 @@
 # peerpick
 
-**Choose comparison units with similar characteristics, see how well they match, and check how much the choice mattered.**
+`peerpick` is a Stata command that chooses a comparison group. You name the unit you are studying (the focal unit) and the characteristics to match on (the factors), and it finds the units in your data that are most like the focal unit. The units can be counties, cities, schools, hospitals, firms, regions, or countries. The data need one row per candidate, or one row per candidate and period.
 
-`peerpick` compares units on the characteristics you choose (the factors) and picks the group most like the unit you are studying (the focal unit). The units can be counties, cities, schools, hospitals, firms, regions, or countries. It works from any dataset with one row per candidate (or one row per candidate and period). The methods share one syntax, so the method can change while the rest of the do-file stays put: nearest neighbours by Mahalanobis or standardized Euclidean distance, coarsened cells, typology cells, propensity scores, predicted values, k-means clusters, entropy balancing, a hand-picked list, trajectory distance on a panel, and synthetic-control weights. Every call leaves a flag, a weight, a distance, a rank, a balance table (standardized differences and the spread among the peers), and the gap on an outcome (the focal unit's value minus the group's weighted mean) with an interval.
-
-Every unit in the data also gets a status: peer, candidate not picked, outside the stratum, or pruned, with the reason (missing values, size, outliers, a flag you set, beyond the caliper). Pruning is reported by default and applied only when you ask (`prune()`). The counts are returned in `r()` for a table or a flow chart, and `ledger()` writes one row per unit with its status and reason for a dashboard or a reviewer.
-
-Often no law, program rule, or study design says which units to compare, and the analyst has to choose and give a reason. `peerpick compare` runs every method the call has the information for, adds any group you already use (last year's peer list, for example), and puts them in one table on one scale: how close the peers' mean is to the focal unit, how close a typical peer is, the factor that fits worst, and how far the groups overlap. It works without an outcome, so you can choose the group before you see the gap.
-
-**One tool for a job that is spread over many.** Methods for choosing peers have grown up separately in education, health care, finance, local government, and causal inference, and each has its own program, syntax, and measure of fit. Running several of them by hand means several packages and several data layouts, and the results are hard to line up. `peerpick` runs them on the same candidates and factors, shows who picked whom, scores every group on one scale, tests how well each method's peers predict the outcomes of the other units, and saves the matches and the reasons as data.
-
-Other subcommands replay the call with one thing varied at a time: `peerpick spec` (a specification curve over k, distance, factors, and strata), `peerpick placebo` (every unit as the focal in turn), and `peerpick stability` (leave one comparison unit out, drop one factor).
+This call finds ten Texas metro counties similar to Webb County on poverty, population, percent Hispanic, median age, percent 65 and older, bachelor's degrees, and unemployment. It then compares uninsured rates: 36.2 percent of adults 18-64 in Webb County, against an average of 29 percent in the ten peers.
 
 ```stata
 use tx_counties, clear
@@ -50,7 +42,11 @@ peerpick: knn comparison group for 48479 (fips5)
   outcome unins: focal =    36.2, peers =      29, gap =    7.16  [95% CI   2.72,   11.6]
 ```
 
-Then:
+The call adds variables to your data that flag the peers and give their weights and ranks, along with the distance from the focal unit for every eligible candidate. The balance table gives the standardized difference on each factor and the spread among the peers. The gap is the focal unit's value minus the weighted mean of the group, and it is reported with an interval when you name an outcome.
+
+The default method takes the nearest neighbors by Mahalanobis distance. You can use standardized Euclidean distance instead, or switch with `method()` to coarsened cells, typology cells, propensity scores, predicted values, k-means clusters, entropy balancing, a hand-picked list, trajectory distance on a panel, or synthetic-control weights. The methods share one syntax, so you can change the method and leave the rest of your do-file as it is. [Methods](#methods) lists what each one needs.
+
+To see how much the result depends on those choices, use the subcommands that rerun your last call with one thing changed at a time. `peerpick spec` draws a specification curve over k, distance, factors, and strata. `peerpick placebo` makes each unit the focal unit in turn. `peerpick stability` leaves out one comparison unit, or one factor, at a time.
 
 ```stata
 peerpick spec, k(5 10 15) distance(all) dropone nostrata graph
@@ -59,6 +55,8 @@ peerpick stability
 ```
 
 ## Comparing methods
+
+`peerpick compare` runs the methods that your call has enough information for and puts the resulting groups in one table. You can add a group you already use, such as last year's peer list. For each group, the table shows how close the peers' mean is to the focal unit, how close a typical peer is, which factor fits worst, and how far the group overlaps with the one from your call. You do not need an outcome to run it, so you can settle on a group before you see the gap.
 
 ```stata
 peerpick pov lpop hisp medage pct65 bach unemp, id(fips5) focal(48479) ///
@@ -120,17 +118,17 @@ peerpick compare: 5 comparison group(s) for 48479 (fips5), 4 distinct
   dist: distance of the unit from the focal unit, SD per factor
 ```
 
-Here the ten counties whose propensity scores are closest to Webb County's are, taken together, farther from it on the seven factors than a typical metro county is (1.74 against 1.56). The first row differs slightly from the output above because this call names no outcome, so Loving County, which has no uninsured rate, stays in the sample. The score answers a different question (which counties off the border look most like border counties), and equal scores do not make two counties alike on each factor. The grid shows it at a glance: eight of its ten counties are picked by no other method.
+In this example, the ten counties with propensity scores closest to Webb County's are, taken together, farther from it on the seven factors than a typical metro county is (1.74 against 1.56). The first row differs slightly from the output above because this call names no outcome, so Loving County, which has no uninsured rate, stays in the sample. The propensity score answers a different question: which counties off the border look most like border counties. Two counties with equal scores can still differ on each factor. In the grid, eight of the ten counties it picks are not picked by any other method.
 
-- Every group is measured on the same factors, standard deviations, and candidates, whatever the method used.
+- All groups are measured on the same factors, standard deviations, and candidates, whatever method formed them.
 - `with(oldlist)` adds a group you already have: a 0/1 marker or a weight variable.
 - `path()` in the `peerpick` call adds the methods that use earlier outcomes, and `prior()` gives `predicted` an earlier outcome to predict.
 - A method that finds no group is listed with the reason.
-- `balance` prints the standardized difference on every factor for every group; `r(compare)`, `r(stddiff)`, and `r(common)` hold the results, and `pp_votes` counts the runs that picked each unit.
-- It names no best method. Choose the one that fits the question, then add `outcome()`.
-- Every method starts from the same candidates, except that the propensity score takes its peers only from outside the group in `group()`.
+- `balance` prints the standardized differences by factor and group; `r(compare)`, `r(stddiff)`, and `r(common)` hold the results, and `pp_votes` counts the runs that picked each unit.
+- The table does not name a best method. Choose the one that fits your question, then add `outcome()`.
+- The methods start from the same candidates, except that the propensity score takes its peers only from outside the group in `group()`.
 
-## The matches as data
+## Listing and saving the matches
 
 ```stata
 peerpick peers, mutual
@@ -162,9 +160,9 @@ peerpick peers: 10 comparison unit(s) for 48479 (fips5), method knn
 
 | To get | Use |
 |---|---|
-| each peer, with its distance, the factor on which it differs most, and the outcome | `peerpick peers`; `values` adds every factor; `mutual` asks whether each peer would pick the focal unit in turn |
-| units by methods on the screen | `peerpick compare, grid` |
-| each method's weights as variables (`pp_w_euclidean`, `pp_w_cem`, ...) | `peerpick compare, keep` |
+| the peers, with their distances, the factor on which each differs most, and the outcome | `peerpick peers`; `values` adds every factor; `mutual` shows which peers would pick the focal unit in turn |
+| a grid of units by methods in the Results window | `peerpick compare, grid` |
+| the weights from each method as variables (`pp_w_euclidean`, `pp_w_cem`, ...) | `peerpick compare, keep` |
 | one row per method and peer in a `.dta` or `.csv` file, with weights, distances, gaps, and factor values | `peerpick compare, matches(filename, replace)` |
 | every unit, picked or not, with its status and the reason | `ledger(filename, replace)` in the `peerpick` call |
 
@@ -203,13 +201,13 @@ peerpick validate: 85 units, 5 method(s) .................
    synth: needs two or more path() columns
 ```
 
-Each other metro county is the focal unit in turn, every method picks its peers, and the peers' mean is compared with that county's own rate. Webb County takes no part, so its rate cannot influence the choice of a method or of `k()`. Here the nearest neighbors predict a county's rate with 0.4 to 0.6 times the error of the overall mean, and the propensity-score peers do no better than the overall mean. The uninsured rate in this file is a model-based estimate (CDC PLACES) built partly from the same kind of factors, which flatters every method that matches on them. A low error means that the group is a good benchmark for this outcome. It does not make the group the right counterfactual for a policy.
+`peerpick validate` makes each of the other metro counties the focal unit in turn, picks its peers by each method, and compares the peers' mean with that county's own rate. Webb County is left out, so its rate cannot influence your choice of a method or of `k()`. In this example, the nearest neighbors predict a county's rate with 0.4 to 0.6 times the error of the overall mean, and the propensity-score peers do no better than the overall mean. The uninsured rate in this file is a model-based estimate (CDC PLACES) built partly from the same kind of factors, so methods that match on those factors look better here than they would on an independent outcome. A low error means that the group is a good benchmark for this outcome. It does not make the group the right counterfactual for a policy.
 
-**Averages can hide unlike peers.** One county much richer than the focal unit and one much poorer average to a close match. The `spread` column gives the SD of each factor among the peers. For each factor, the squared standardized difference plus the squared spread is the mean squared distance of the peers from the focal unit, so the output can say how much of the closeness comes from averaging. The `not_closer` check warns when a typical peer is no closer than a typical candidate.
+A group's mean can be close to the focal unit even when its members are not. One county that is much richer than the focal unit and one that is much poorer average to a close match. Check the `spread` column in the balance table, which gives the SD of each factor among the peers. For each factor, the squared standardized difference plus the squared spread is the mean squared distance of the peers from the focal unit, so you can work out how much of the closeness comes from averaging. The `not_closer` check warns when a typical peer is no closer than a typical candidate.
 
 ## Pruning, status, and the ledger
 
-Units are dropped only when you ask, and the output says what happened to each:
+`peerpick` gives each unit in the data a status: peer, candidate not picked, outside the stratum, or pruned, with the reason (missing values, size, outliers, a flag you set, or beyond the caliper). By default it drops only units with missing values and reports the units that the other rules would affect. Use `prune()` to apply those rules, and `ledger()` to write a file with one row per unit, its status, and the reason, which you can give to a reviewer or load in a dashboard. The counts are also returned in `r()` for a table or a flow chart.
 
 ```stata
 peerpick pov lpop hisp medage pct65 bach unemp, id(fips5) focal(48479) ///
@@ -235,9 +233,11 @@ peerpick pov lpop hisp medage pct65 bach unemp, id(fips5) focal(48479) ///
 
 The focal unit is never pruned; when it meets a rule, a check line says so. `pp_status` holds codes 1 to 11 with a value label; `r(status)` (11 x 1) and `r(prune)` (5 x 1) hold the counts with row names; `r(prune_text)` is the `units:` line; `r(checks)` and `r(checks_text)` hold the checks. The ledger has one row per unit: id, name, status code and text, reason, rank, distance, weight, outlier flag and outlier-test distance, the factors, and the settings of the call.
 
-## Why
+## Choosing the pool, the factors, and the method
 
-Saying how a unit is doing means comparing it with a group. To form the group, you choose the **pool** (who is a candidate at all), the **factors** (what "similar" is measured on), and the **method** (how similarity becomes a group). Sometimes a law, a program rule, or the study design makes these choices. When it does not, they depend on the question, the unit and its level (50 states or thousands of schools), the design (whether earlier outcomes should be matched), and the outcome (which factors drive it). More than one method can still be reasonable, and a reader will want to know why you chose yours. `peerpick` keeps the choices separate, prints how close the group is, shows the other methods beside it, and makes the sensitivity checks one line each, so a gap that depends on one factor or one comparison unit is caught before it is published. The help file has a section on choosing (`help peerpick`, "When nothing names the comparison group").
+To form a comparison group, you choose the **pool** (who is a candidate), the **factors** (what "similar" is measured on), and the **method** (how similarity becomes a group). Sometimes a law, a program rule, or the study design makes these choices for you. When it does not, they depend on the question, the unit and its level (50 states or thousands of schools), the design (whether earlier outcomes should be matched), and the outcome (which factors drive it).
+
+More than one method can still be reasonable after that, and a reader will want to know why you chose yours. Report how close the group is, compare it with the groups from other methods, and run the sensitivity checks before you publish, so that you know whether the gap depends on one factor or one comparison unit. The help file has a section on choosing (`help peerpick`, "When nothing names the comparison group").
 
 ## Install
 
@@ -247,7 +247,7 @@ net get peerpick, from("https://raw.githubusercontent.com/ericabooth/peerpick-st
 help peerpick
 ```
 
-`net get` fetches the example datasets, the examples do-file, and the test battery into the current folder; `do peerpick_examples.do` and the test files run from there as they are. From a local copy of this folder, `net install peerpick, from("/path/to/peerpick")` does the same. Base Stata and Mata, no dependencies; Stata 16 or later.
+`net get` copies the example datasets, the examples do-file, and the test files into the current folder, and you can run `do peerpick_examples.do` and the tests from there. To install from a local copy of this folder, use `net install peerpick, from("/path/to/peerpick")`. `peerpick` needs Stata 16 or later and no other packages.
 
 ## Methods
 
@@ -264,7 +264,7 @@ help peerpick
 | `trajectory` | the k units whose outcome path over a window is nearest, in levels or growth | `time()`, `outcome()`, `pre()` |
 | `synth` | nonnegative donor weights summing to one, fitted to the pre-window outcome path | `time()`, `outcome()`, `pre()` |
 
-The help file describes each one, what it is for, and what it returns.
+The help file describes what each method is for and what it returns.
 Candidates tied at the same distance are taken in order of the id, so the
 group does not depend on the sort order. When a string id contains spaces,
 `r(peers)` lists each id in double quotes.
@@ -339,8 +339,8 @@ The checks use these quantities:
 
 `prune(outliers[(p)])` and the default `outliers` check use a multivariate
 outlier test on the $k$ factors (and path columns) of the $N$ units left after
-missing values and the size and flag rules, at level $p$ (default .05). Both tests run in Mata and leave the
-random-number state alone. Which one ran is in `r(outlier_test)`, the
+missing values and the size and flag rules, at level $p$ (default .05). Both tests run in Mata and do not
+change the random-number state. Which one ran is in `r(outlier_test)`, the
 `check:` and `units:` lines, and the ledger.
 
 | Units tested | Test | Matches |
@@ -400,14 +400,13 @@ BACON 60, all among Hadi's 64. `peerpick_test05_pruning.do` checks a
 5,200-unit set against the count `mvBACON` gives (28) and checks that the
 random-number state is unchanged after a call.
 
-**Why `mvBACON` and not Weber's `bacon`.** The Stata `bacon` command (Weber
-2010, *Stata Journal* 10: 331-338), version 1.0.1, departs from the BACON
-algorithm in ways that change which units it flags, so it could not serve as
-the reference:
+**Difference from Weber's `bacon`.** The reference is `mvBACON` because the Stata
+`bacon` command (Weber 2010, *Stata Journal* 10: 331-338), version 1.0.1, departs
+from the BACON algorithm in ways that change which units it flags:
 
 - It compares the *unsquared* distance $d_i$ with $c \cdot \chi^2_{k}(1-\alpha)$,
-  the chi-square quantile itself rather than its square root, which makes
-  the cutoff far too lenient: on `auto` (mpg, price, weight) it flags 0 cars,
+  the chi-square quantile itself rather than its square root. The cutoff is
+  much higher as a result: on `auto` (mpg, price, weight) it flags 0 cars,
   where `mvBACON`, peerpick, and `hadimvo` each flag the same 14.
 - Its quantile uses $1-\alpha$ (default $\alpha = .15$) rather than $1 - \alpha/N$.
 - A unit, once in the clean subset, never leaves it; in the algorithm the
@@ -419,13 +418,13 @@ steps, so peerpick matches it.
 
 ## The simulator
 
-[Open the simulator](https://ericabooth.github.io/peerpick-stata-public/simulator/peer_simulator.html) to make the same choices by hand and watch the result. Pick a unit type, a question, and a method; then move the settings (focal unit, factors, k, strata, caliper, and the method's own options) and see the comparison group, the gap, the balance, and the sensitivity change, with notes and references that follow the settings. Each chart has a "How to read" button, and "Pin this setup" builds a comparison table across setups. Counties use the real data in this package; the other unit types are simulated for teaching. Deep links such as `#county/benchmark/knn` open a scenario directly.
+The [simulator](https://ericabooth.github.io/peerpick-stata-public/simulator/peer_simulator.html) is a web page where you can try these choices without Stata. Pick a unit type, a question, and a method, then change the settings (focal unit, factors, k, strata, caliper, and the method's own options). The comparison group, the gap, the balance, and the sensitivity checks update, along with notes and references for the settings you chose. Each chart has a "How to read" button, and "Pin this setup" builds a comparison table across setups. Counties use the real data in this package; the other unit types are simulated for teaching. A link that ends in, for example, `#county/benchmark/knn` opens that scenario directly.
 
-The page is one file, `simulator/peer_simulator.html`, with the fonts, the data, and all code inline. It runs offline from any folder, so it can be copied to a shared drive or opened from `net get peerpick`. `simulator/build_simulator.py` rebuilds it from the template and `county_data.csv`.
+The page is one file, `simulator/peer_simulator.html`, with the fonts, the data, and the code inside it. It works offline, so you can copy it to a shared drive or open the copy that `net get peerpick` downloads. `simulator/build_simulator.py` rebuilds it from the template and `county_data.csv`.
 
 ## Example data
 
-These datasets come with the package, so the examples and the tests run as written:
+The examples and tests use these datasets, which come with the package:
 
 - `tx_counties.dta`: 254 Texas counties. Uninsured adults 18-64 from CDC PLACES (2025 release, 2023 data), poverty, population, share Hispanic, median age, share 65+, bachelor's share, and unemployment from the ACS 2019-23 five-year estimates, and the 2023 USDA rural-urban continuum code with metro and border flags.
 - `tx_county_panel.dta`: the SAIPE poverty rate and median household income for Texas counties, 2005-2023.
@@ -435,9 +434,9 @@ These datasets come with the package, so the examples and the tests run as writt
 
 ## Related commands
 
-- **A policy to evaluate, with few treated units:** to find a donor pool of similar units ("policy twins") for a before/after design, use `strata()` and `caliper()` to limit the candidates, `path()` or `method(trajectory)` to match on the outcome before the policy, and `ledger()` to save the list. Then give the peers to `synth`, `scpi`, or `sdid` for weights and intervals, or to `didregress`, `csdid`, or `did_multiplegt` for difference-in-differences. `peerpick` picks and checks the group; it does not estimate the policy's effect. [`peermatch`](https://github.com/ericabooth/peermatch-stata-public) is kept so that older do-files still run. Since version 0.3.0 it calls `peerpick` and prints the equivalent call.
-- **Several estimators in one call:** `drdid` with its `all` option puts several difference-in-differences estimators in one table. `peerpick compare` does something similar one step earlier, for the choice of the comparison group. In R, `cobalt` shows balance side by side for matching or weighting methods you have already run, and `caseMatch` finds the cases most similar to a case you choose.
-- **Many treated units, with estimation:** official `teffects nnmatch` and `teffects psmatch`, `psmatch2`, and `kmatch`, with `tebalance` or `pstest` for balance. `cem` and `ebalance` are the full versions of the coarsened-cell and entropy methods offered here.
+- If you are evaluating a policy with few treated units, you can use `peerpick` to find a donor pool of similar units ("policy twins") for a before/after design. Use `strata()` and `caliper()` to limit the candidates, `path()` or `method(trajectory)` to match on the outcome before the policy, and `ledger()` to save the list. Then give the peers to `synth`, `scpi`, or `sdid` for weights and intervals, or to `didregress`, `csdid`, or `did_multiplegt` for difference-in-differences. `peerpick` does not estimate the policy's effect. [`peermatch`](https://github.com/ericabooth/peermatch-stata-public) is kept so that older do-files still run. Since version 0.3.0 it calls `peerpick` and prints the equivalent call.
+- `drdid` with its `all` option puts several difference-in-differences estimators in one table. `peerpick compare` does something similar for the choice of the comparison group, which comes before estimation. In R, `cobalt` shows balance side by side for matching or weighting methods you have already run, and `caseMatch` finds the cases most similar to a case you choose.
+- If you have many treated units and want an estimate as well, use official `teffects nnmatch` and `teffects psmatch`, `psmatch2`, or `kmatch`, with `tebalance` or `pstest` for balance. `cem` and `ebalance` are the full versions of the coarsened-cell and entropy methods offered here.
 
 ## Tests
 
@@ -446,7 +445,21 @@ cd tests
 do peerpick_runall.do
 ```
 
-`peerpick_test01_methods.do` runs every method on the county cross-section and checks the results against hand computations (distances, fitted values, cell membership, weight sums, convex-hull behaviour of the entropy weights, error codes). `peerpick_test02_panel_subcommands.do` does the same for the two panel methods (the trajectory distance by hand, the synthetic-control fit against equal weights and the best single donor) and for the three subcommands. `peerpick_test03_regressions.do` checks stored results with `graph`, `cem` on strata alone, tie-breaking by id, string ids with spaces, option abbreviations in the replays, the reported Mahalanobis fallback, and the error for an empty pool. `peerpick_test04_v020.do` checks these against hand computations: the sample and pool covariance, `path()` and `pathweight()`, trajectory with factors (equal to `knn` with `path()` on the same data), the support numbers, constant and collinear factors, shortfall, and the stability rows for a path. `peerpick_test05_pruning.do` checks every pruning rule and check against counts made by hand, the status codes, the counts in `r()`, and the ledger files (`.dta` and `.csv`). `peerpick_test06_v021.do` checks `caliper()` in every method against distances computed by hand, the errors in the methods that do not use it, the `weights_unused` check, a ledger file that is the same on every run, `weights()` in the drop-one-factor runs, `if` with the panel methods, and the runs of the specification curve. `peerpick_test07_v030.do` checks the spread column and the three distances against hand computations for eight methods, the `not_closer` check, every row of `peerpick compare` against the same method called on its own, the synthetic-control and growth rows against the panel methods, the vote counts, and the errors. `peerpick_test08_matches.do` checks `peerpick peers` against hand computations and the `grid`, `keep`, and `matches()` output of `peerpick compare` against direct calls. `peerpick_test09_validate.do` checks `peerpick validate` against a hand computation and against direct calls for eight methods, that the focal unit's outcome is never used, `peers, mutual` against one call per peer, and the synthetic-control solver on paths the donors match exactly. Each file stops at the first failing `assert`. The battery passes on Stata 16.1 and 19.5, with `varabbrev` on and off.
+Each file stops at the first failing `assert`.
+
+| File | What it checks |
+|---|---|
+| `peerpick_test01_methods.do` | the methods on the county cross-section, against hand computations: distances, fitted values, cell membership, weight sums, convex-hull behaviour of the entropy weights, and error codes |
+| `peerpick_test02_panel_subcommands.do` | the two panel methods (the trajectory distance by hand, the synthetic-control fit against equal weights and the best single donor) and the subcommands `spec`, `placebo`, and `stability` |
+| `peerpick_test03_regressions.do` | stored results with `graph`, `cem` on strata alone, tie-breaking by id, string ids with spaces, option abbreviations in the replays, the reported Mahalanobis fallback, and the error for an empty pool |
+| `peerpick_test04_v020.do` | against hand computations: the sample and pool covariance, `path()` and `pathweight()`, trajectory with factors (equal to `knn` with `path()` on the same data), the support numbers, constant and collinear factors, shortfall, and the stability rows for a path |
+| `peerpick_test05_pruning.do` | the pruning rules and checks against counts made by hand, the status codes, the counts in `r()`, and the ledger files (`.dta` and `.csv`) |
+| `peerpick_test06_v021.do` | `caliper()`, in every method that uses it, against distances computed by hand, the errors in the methods that do not use it, the `weights_unused` check, a ledger file that is the same on every run, `weights()` in the drop-one-factor runs, `if` with the panel methods, and the runs of the specification curve |
+| `peerpick_test07_v030.do` | the spread column and the three distances against hand computations for eight methods, the `not_closer` check, each row of `peerpick compare` against the same method called on its own, the synthetic-control and growth rows against the panel methods, the vote counts, and the errors |
+| `peerpick_test08_matches.do` | `peerpick peers` against hand computations, and the `grid`, `keep`, and `matches()` output of `peerpick compare` against direct calls |
+| `peerpick_test09_validate.do` | `peerpick validate` against a hand computation and against direct calls for eight methods, that the focal unit's outcome is never used, `peers, mutual` against one call per peer, and the synthetic-control solver on paths the donors match exactly |
+
+The tests pass on Stata 16.1 and 19.5, with `varabbrev` on and off.
 
 ## Files
 
