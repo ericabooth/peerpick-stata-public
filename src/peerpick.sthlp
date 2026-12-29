@@ -60,10 +60,11 @@ close each group is to Webb County:{p_end}
 from Webb County and the factor on which each differs most.{p_end}
 
 {pstd}
-The first call again, then the checks on the gap (Webb's uninsured rate minus
-the comparison group's mean): does it keep its size and sign under other
-reasonable specifications, is it unusual next to every other county's gap, and
-does it depend on any one comparison county or any one factor?{p_end}
+Run the first call again and then check the gap (Webb's uninsured rate minus the
+comparison group's mean). {cmd:spec} shows whether it keeps its size and sign
+under other reasonable specifications, {cmd:placebo} whether it is unusual next
+to every other county's gap, and {cmd:stability} whether it depends on any one
+comparison county or any one factor:{p_end}
 
 {phang2}{cmd:. peerpick pov lpop hisp, id(fips5) focal(48479) strata(metro) k(10) outcome(unins) replace}{p_end}
 {phang2}{cmd:. peerpick spec, k(5 10 15) distance(all) dropone}{p_end}
@@ -101,7 +102,8 @@ Or from GitHub:{p_end}
 {phang2}{cmd:. net get peerpick, from("https://raw.githubusercontent.com/ericabooth/peerpick-stata-public/main/")}{p_end}
 
 {pstd}
-{cmd:peerpick} is base Stata and Mata, with no dependencies. Stata 16 or later.{p_end}
+{cmd:peerpick} requires Stata 16 or later. It is written in Stata and Mata and
+needs no other packages.{p_end}
 
 
 {marker syntax}{...}
@@ -191,15 +193,13 @@ alone). The dataset has one row per unit, or one row per unit and period when
 {title:Description}
 
 {pstd}
-Saying how a county, a city, a school, a hospital, a firm, a region, or a
-country is doing usually means comparing it with a group of similar units.
-{cmd:peerpick} builds that group from the characteristics of the units in your
-data (the factors). It picks the candidates that are most like the unit you are
-studying (the focal unit), reports how well the
-group resembles it on the factors you chose, reports the gap on an
-outcome (the focal unit's value minus the group's weighted mean), and then lets
-you test whether the gap depends on the choices you made
-along the way.{p_end}
+{cmd:peerpick} chooses a comparison group. You name the unit you are studying
+(the focal unit) and the characteristics to match on (the factors), and it picks
+the candidates in your data that are most like the focal unit. The units can be
+counties, cities, schools, hospitals, firms, regions, or countries. The output
+shows how well the group resembles the focal unit on the factors and, if you name
+an outcome, the gap: the focal unit's value minus the group's weighted mean. The
+subcommands then test whether the gap depends on the choices you made.{p_end}
 
 {pstd}
 Every method takes the same inputs (an id, a focal unit, factors, an optional
@@ -300,7 +300,7 @@ depend on how the data happen to be sorted.{p_end}
 over the pool, and only candidates in the focal unit's bin on every factor are
 eligible; within the cell the {it:k} nearest are kept. With {opt strata()} and
 no factors it is the stratum itself: every unit in the cell is a peer and
-{opt k()} is ignored, as in {bf:typology}. A small cell is a finding: the focal unit
+{opt k()} is ignored, as in {bf:typology}. A small cell means that the focal unit
 has few close matches on those factors at that resolution.{p_end}
 
 {pstd}
@@ -315,17 +315,17 @@ propensity score (Rosenbaum and Rubin 1985), its fitted probability of being in 
 in group 0 nearest the focal unit on that score are the comparison group. Use it when the
 focal unit belongs to a category (border counties, charter districts) and the
 question is "what do units that look like they could be in this category, but
-are not, do?". The category can be anything recorded as 0/1: border counties,
-charter schools, firms that export, cities with a transit system.{p_end}
+are not, do?". The category can be anything recorded as 0/1, such as firms that
+export or cities with a transit system.{p_end}
 
 {pstd}
 {bf:predicted}. Regress {opt outcome()} on the factors over the sample; the
 comparison units are the {it:k} whose fitted values are nearest the focal
 unit's fitted value. These are units with the same expected outcome, whatever
 mix of factors produces it. The residuals (the focal unit's and the peers' mean)
-are returned, which is the "residual band" reading: is the focal unit above or
-below the value the regression predicts from its factors, and by more than units
-in the same band?{p_end}
+are returned. They show whether the focal unit is above or below the value the
+regression predicts from its factors, and whether by more than units in the same
+band (the "residual band" reading).{p_end}
 
 {pstd}
 {bf:cluster}. k-means on the standardized factors with {opt nclusters()}
@@ -608,9 +608,9 @@ from averaging unlike units. This can happen with {cmd:pscore},
 {cmd:predicted}, {cmd:entropy}, and {cmd:synth}, because none of them asks each
 peer to be close on each factor. Units matched on a propensity score can differ
 on the covariates behind it (Zubizarreta, Paredes, and Rosenbaum 2014). The
-measure is not a neutral contest between methods. For a given number of peers
-from the same candidates, {cmd:distance(euclidean)} on the same SDs without
-{opt weights()} gives the smallest typical-peer distance possible.{p_end}
+measure favors one method: for a given number of peers from the same candidates,
+{cmd:distance(euclidean)} on the same SDs without {opt weights()} gives the
+smallest typical-peer distance possible.{p_end}
 
 {pstd}
 The {bf:gap} is the focal value minus the weighted peer mean. Its interval
@@ -628,8 +628,8 @@ they differ.{p_end}
 {title:Pruning rules and checks}
 
 {pstd}
-{cmd:peerpick} reports by default and drops only on request. Each unit in
-scope ends with one status, and the output prints a {bf:units:} line with the
+{cmd:peerpick} always drops units with missing values and drops other units only
+when you ask. Each unit in scope ends with one status, and the output prints a {bf:units:} line with the
 counts. For Webb County with {cmd:strata(metro)} and
 {cmd:prune(size(pop 10000) outliers)} it reads "254 units in scope; 1 pruned
 for missing values (unins 1); 92 pruned for size (pop < 10000); 1 pruned as
@@ -659,9 +659,8 @@ table or a flow chart.{p_end}
 {bf:Always applied.} Units with a missing value on a variable the call uses
 are dropped, and the count is given by variable. If the focal unit has a
 missing value, {cmd:peerpick} stops with error 416 (error 2000 when its outcome
-path is incomplete) rather than picking peers for a unit it cannot describe. Rules from the literature on reporting
-attrition ask for exactly this: the number lost at each step and the reason
-(von Elm et al. 2007).{p_end}
+path is incomplete). Guidelines for reporting attrition ask for the number lost
+at each step and the reason (von Elm et al. 2007).{p_end}
 
 {pstd}
 {bf:Applied only on request} ({opt prune()}). Dropping units changes the
@@ -771,7 +770,7 @@ closer than a typical candidate;{p_end}
 {pstd}
 The last row is every candidate, equally weighted. A method that lacks something
 it needs is listed with what is missing, and a method that finds no group is
-listed with the reason, so nothing is skipped without a line saying so.
+listed with the reason.
 {cmd:peerpick compare} does not name a best method, because the methods answer
 different questions, and it works without an outcome so that the choice can come
 first. If there is an outcome, report the range of the gaps and do not pick the
@@ -836,8 +835,8 @@ variables between {cmd:ur2000} and {cmd:ur2001}.{p_end}
 {title:The matches as data}
 
 {pstd}
-A reader who knows the units will look at the list of names before any
-statistic. The matches can be read or saved in these ways:{p_end}
+The matches can be printed or saved in these ways, so that a reader who knows the
+units can check the names:{p_end}
 
 {phang2}{cmd:peerpick peers} prints one row per peer beside the focal unit: rank,
 weight, distance from the focal unit in SD per factor, the factor on which the
@@ -871,8 +870,8 @@ status and the reason; see {help peerpick##pruning:Pruning rules and checks}.{p_
 Peers are useful as a benchmark if units with similar factors have similar
 outcomes. {cmd:peerpick validate} checks this on the other units. Each candidate
 becomes the focal unit in turn, every method picks its peers, and the peers'
-mean is compared with that candidate's own outcome. {bf:The real focal unit takes no part}, so
-its outcome cannot influence the choice of a method, {opt k()}, or the
+mean is compared with that candidate's own outcome. The real focal unit takes no
+part, so its outcome cannot influence the choice of a method, {opt k()}, or the
 factors.{p_end}
 
 {pstd}
@@ -880,7 +879,7 @@ The table gives, for each method and each value of {opt k()}, the number of unit
 {bf:error} (root mean square of the unit minus its peers' mean), and the error
 {bf:relative} to that of the mean of all other candidates. Below 1 means that the
 peers predict better than the overall mean does; 1 or more means that these
-peers are no better a benchmark for this outcome than everybody. {bf:near} is the same ratio
+peers are no better a benchmark for this outcome than the mean of all other candidates. {bf:near} is the same ratio
 for the quarter of the units nearest to the focal unit (ten at least). A method
 that finds a group for fewer units is compared on those units only.{p_end}
 
@@ -932,8 +931,8 @@ combination of {opt k()} values, both distances ({opt distance(all)}), each
 factor dropped in turn ({opt dropone}), and with the strata removed
 ({opt nostrata}), and lists the gap, its interval, and the Jaccard overlap of
 each group with the base group. {opt graph} sorts the gaps and draws them with
-their intervals. A gap that changes sign or doubles across reasonable
-specifications is not ready for a report; a stable one is. The table is in
+their intervals. A stable gap can be reported, but one that changes sign or
+doubles across reasonable specifications is not ready for a report. The table is in
 {cmd:r(specs)}.{p_end}
 
 {pstd}
@@ -941,8 +940,8 @@ specifications is not ready for a report; a stable one is. The table is in
 with its own comparison group built the same way, and reports where the real
 focal unit's gap ranks in that distribution. {cmd:r(share_ge)} is the share of
 placebo gaps at least as large in absolute value; {cmd:r(pctile)} is the focal
-gap's percentile. A gap that one unit in three would show is ordinary; one
-that one unit in forty would show is worth a sentence. The gaps are in
+gap's percentile. If one unit in three would show a gap that large, the gap is
+ordinary. If one unit in forty would, mention it in the report. The gaps are in
 {cmd:r(placebo)}.{p_end}
 
 {pstd}
@@ -952,7 +951,7 @@ the mean overlap with the base group; and it drops each factor in turn,
 reporting the gap and overlap for each. Units in {opt exclude()} and factors in
 {opt dropfactor()} stay out in every run. A factor whose removal changes half the
 group, as share Hispanic does for a border county, is the factor that most
-determines the group, and that is worth saying in the report. When the call
+determines the group, so name it in the report. When the call
 has a {opt path()} (or is {cmd:trajectory} with factors), two more rows match
 on the factors alone ({cmd:covariates_only}) and on the path alone
 ({cmd:path_only}). The tables are in {cmd:r(loo)} and {cmd:r(dropfactor)}.{p_end}
@@ -1093,9 +1092,9 @@ build groups for many units, such as every district in a state, loop over them w
 {opt nodisplay} and collect {cmd:r(peers)} or the generated variables.{p_end}
 
 {pstd}
-The methods are deliberately plain: no covariate weighting inside {cmd:synth},
-no cross-validated bandwidths, no doubly robust estimators. For those, build
-the pool and factors here and hand the data to a dedicated estimation command.{p_end}
+{cmd:peerpick} does not weight covariates inside {cmd:synth}, choose bandwidths by
+cross-validation, or offer doubly robust estimators. For those, build the pool
+and factors here and use a dedicated estimation command on the data.{p_end}
 
 {pstd}
 The Mahalanobis distance uses the covariance matrix over the sample (or the
@@ -1107,7 +1106,7 @@ add nothing. Prefer fewer, less redundant factors.{p_end}
 {pstd}
 The outlier tests use classical means and covariances on a clean subset, which is less
 robust than a minimum covariance determinant estimator when outliers cluster.
-Treat its flags as a prompt to look, and prefer {cmd:flag()} with a variable
+Look at a flagged unit before you drop it, and prefer {cmd:flag()} with a variable
 you built for a reason you can state.{p_end}
 
 {pstd}

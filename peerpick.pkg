@@ -12,9 +12,10 @@ d a panel, or synthetic-control weights.  Every method leaves the same
 d things behind: a flag, a weight, a distance, a rank, a balance table,
 d and the gap on an outcome with an interval.
 d
-d Pruning is reported by default and applied on request: every unit
-d gets a status (peer, not picked, outside the stratum, pruned for
-d missing values, size, outliers, a flag, or distance), the counts are
+d Units with missing values are always dropped, and other units only on
+d request.  Every unit gets a status (peer, not picked, outside the
+d stratum, or pruned for missing values, size, outliers, a flag, or
+d distance), the counts are
 d returned in r() for a table or chart, and ledger() writes one row per
 d unit with the reason.  Factors and the pre-period outcome path can
 d be matched together, with a stated weight.
@@ -39,7 +40,7 @@ d
 d Author: Eric A. Booth, Sr Researcher, Texas 2036
 d Support: email eric.a.booth@gmail.com
 d
-d Distribution-Date: 20261226
+d Distribution-Date: 20261229
 f src/peerpick.ado
 f src/peerpick.sthlp
 f examples/peerpick_examples.do
